@@ -4,20 +4,30 @@
 
 ## Из чего состоит
 
-- `index.html` — весь сайт (Three.js + логика).
+- `index.html` — весь сайт: Three.js и вся логика.
 - `vendor/three.min.js` — Three.js локально, без CDN.
-- `supabase.sql` — таблица и права доступа, выполняется один раз.
-- Хостинг: GitHub Pages. Хранилище: Supabase. Больше ничего нет: своего сервера, Node.js и сборки не нужно.
+- Хостинг: GitHub Pages.
+- Хранилище: Firebase Realtime Database. Это просто JSON по ссылке: ни SQL, ни таблиц, ни ключей, ни своего сервера.
 
 ## Настройка (один раз)
 
-1. **Supabase** → SQL Editor → New query → вставить `supabase.sql` → Run.
-2. **Supabase** → Project Settings → API Keys → скопировать publishable key (`sb_publishable_...`) и вставить в `index.html`:
+1. https://console.firebase.google.com → **Создать проект** (имя любое, Analytics можно выключить).
+2. Слева **Realtime Database** → **Создать базу данных** → регион → **Начать в тестовом режиме** → **Включить**.
+3. Скопировать адрес базы (вид `https://xxx-default-rtdb.europe-west1.firebasedatabase.app`) в `index.html`:
    ```js
-   const SUPABASE_KEY = '...';
+   const DB = 'https://xxx-default-rtdb.europe-west1.firebasedatabase.app';
    ```
-3. **GitHub** → репозиторий → Settings → General → внизу Change visibility → Public (для бесплатных Pages репозиторий должен быть публичным; ключ Supabase публичный по своей природе).
-4. **GitHub** → Settings → Pages → Source: Deploy from a branch → ветка `main`, папка `/ (root)`.
+4. Вкладка **Правила** → заменить содержимое на:
+   ```json
+   {
+     "rules": {
+       ".read": true,
+       ".write": true
+     }
+   }
+   ```
+   → **Опубликовать**. Это важно: тестовый режим сам закрывает доступ через 30 дней.
+5. GitHub → Settings → General → внизу Change visibility → **Public** (бесплатные Pages работают только с публичным репозиторием), затем Settings → Pages → Source: **Deploy from a branch** → `main` / `/ (root)`.
 
 Через минуту сайт будет на `https://<логин>.github.io/church/`.
 
@@ -27,13 +37,10 @@
 npx --yes serve .
 ```
 
-Открывать `file://` нельзя — нужен http-сервер.
+Открывать через `file://` нельзя — нужен http-сервер.
 
 ## Поведение
 
 - Высота свечки = остаток от 7 дней; пламя мигает, по истечении свечка исчезает.
 - Клик по свечке показывает текст записки.
-- Записки старше 7 дней не запрашиваются, но остаются в таблице. Почистить:
-  ```sql
-  delete from notes where created_at < now() - interval '7 days';
-  ```
+- В базе записи остаются, сайт просто не показывает те, что старше 7 дней.

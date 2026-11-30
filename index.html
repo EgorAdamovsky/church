@@ -57,10 +57,8 @@
 <script src="vendor/three.min.js"></script>
 <script>
 (function () {
-  // Публичные ключи Supabase (publishable/anon) — их не страшно держать во фронтенде.
-  const SUPABASE_URL = 'https://fkqvhydrpiezjaywlwwv.supabase.co';
-  const SUPABASE_KEY = 'PASTE_PUBLISHABLE_KEY';
-  const SB_HEADERS = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY };
+  // Firebase Realtime Database: только адрес базы. Ни ключей, ни SQL, ни таблиц.
+  const DB = 'PASTE_DATABASE_URL';
   const TTL = 7 * 86400000;
   const mount = document.getElementById('scene');
   const tip = document.getElementById('tip');
@@ -163,15 +161,19 @@
   const waxMat = new THREE.MeshStandardMaterial({ color: 0xe9ddc4, roughness: 0.7, emissive: 0x2a1a08, emissiveIntensity: 0.3 });
   const wickMat = new THREE.MeshBasicMaterial({ color: 0x17120e });
   const candles = new Map();
+  let nextIndex = 0;
 
-  const pct = note => Math.max(0, Math.min(1, 1 - (Date.now() - Date.parse(note.createdAt)) / TTL));
-
-  function makeCandle(note) {
-    const g = new THREE.Group();
-    const i = note.index;
+  function placeCandle(g, i) {
     const a = i * 2.399963;
     const r = Math.min(5.0, 0.6 + Math.sqrt(i + 1) * 0.53);
     g.position.set(Math.cos(a) * r, 0.14, Math.sin(a) * r);
+  }
+
+  const pct = note => Math.max(0, Math.min(1, 1 - (Date.now() - Number(note.createdAt)) / TTL));
+
+  function makeCandle(note) {
+    const g = new THREE.Group();
+    placeCandle(g, note.index);
 
     const mat = waxMat.clone();
     const body = new THREE.Mesh(bodyGeo, mat);
@@ -257,25 +259,25 @@
     tip.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px';
   }
 
-  // --- данные (напрямую в Supabase REST) ---
+  // --- данные: Firebase Realtime Database, обычный JSON, без ключей и SQL ---
   async function load() {
     try {
-      const cutoff = new Date(Date.now() - TTL).toISOString();
-      const q = SUPABASE_URL + '/rest/v1/notes?select=id,text,created_at'
-        + '&created_at=gte.' + encodeURIComponent(cutoff)
-        + '&order=created_at.asc';
-      const r = await fetch(q, { headers: SB_HEADERS, cache: 'no-store' });
+      const r = await fetch(DB + '/notes.json', { cache: 'no-store' });
       if (!r.ok) return;
-      const rows = await r.json();
-      const notes = rows.map(x => ({ id: x.id, text: x.text, createdAt: x.created_at }));
+      const data = (await r.json()) || {};
+      const cutoff = Date.now() - TTL;
+      const notes = Object.keys(data)
+        .map(id => ({ id, text: data[id] && data[id].text, createdAt: data[id] && Number(data[id].createdAt) }))
+        .filter(n => typeof n.text === 'string' && n.text && n.createdAt > cutoff)
+        .sort((a, b) => a.createdAt - b.createdAt);
       const ids = new Set(notes.map(n => n.id));
       for (const [id, c] of candles) {
         if (!ids.has(id)) { scene.remove(c.group); candles.delete(id); if (activeId === id) hideTip(); }
       }
-      notes.forEach((n, i) => {
+      notes.forEach(n => {
         const c = candles.get(n.id);
         if (c) c.note = n;
-        else { n.index = i; candles.set(n.id, makeCandle(n)); }
+        else { n.index = nextIndex++; candles.set(n.id, makeCandle(n)); }
       });
       assignLights();
     } catch (_) {}
@@ -286,13 +288,13 @@
     const text = input.value.trim();
     if (!text) return;
     input.value = ''; input.blur();
+    const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
+      .replace(/-/g, '').slice(0, 12);
     try {
-      const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
-        .replace(/-/g, '').slice(0, 12);
-      const r = await fetch(SUPABASE_URL + '/rest/v1/notes', {
-        method: 'POST',
-        headers: { ...SB_HEADERS, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-        body: JSON.stringify({ id, text, created_at: new Date().toISOString() })
+      const r = await fetch(DB + '/notes/' + id + '.json', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, createdAt: { '.sv': 'timestamp' } })
       });
       if (!r.ok) { input.value = text; return; }
       await load();
