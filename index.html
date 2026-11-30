@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Алтарь</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #05070a; }
+  body { font-family: Consolas, "Cascadia Code", Menlo, monospace; color: #f2ead9; }
+  body::after {
+    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1;
+    background: radial-gradient(circle at 50% 55%, transparent 34%, rgba(0,0,0,.7) 100%);
+  }
+  #scene { position: fixed; inset: 0; }
+  #scene canvas { display: block; }
+  #title {
+    position: fixed; top: 30px; left: 36px; margin: 0; z-index: 2;
+    font-size: 12px; font-weight: 400; letter-spacing: .42em;
+    color: rgba(242,234,217,.36); pointer-events: none; user-select: none;
+  }
+  #form {
+    position: fixed; left: 50%; bottom: 42px; transform: translateX(-50%); z-index: 3;
+    display: flex; align-items: center; gap: 10px; width: min(540px, calc(100% - 48px));
+  }
+  #note {
+    flex: 1; min-width: 0; padding: 12px 4px; border: 0; border-bottom: 1px solid rgba(242,234,217,.22);
+    background: transparent; color: #f2ead9; outline: none; font: inherit; font-size: 15px;
+    letter-spacing: .02em;
+  }
+  #note::placeholder { color: rgba(242,234,217,.28); }
+  #note:focus { border-bottom-color: rgba(255,178,90,.7); }
+  #send {
+    border: 0; background: transparent; color: #ffb25a; font: inherit; font-size: 22px;
+    cursor: pointer; padding: 4px 8px; line-height: 1; opacity: .8;
+  }
+  #send:hover { opacity: 1; }
+  #tip {
+    position: fixed; z-index: 4; max-width: 290px; padding: 12px 15px;
+    background: rgba(8,10,14,.86); backdrop-filter: blur(10px);
+    border-left: 1px solid rgba(255,178,90,.7); color: #f2ead9; font-size: 14px;
+    line-height: 1.5; white-space: pre-wrap; word-break: break-word;
+    transform: translate(-50%, -100%); pointer-events: none;
+    opacity: 0; transition: opacity .25s ease;
+  }
+  #tip.show { opacity: 1; }
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<h1 id="title">АЛТАРЬ</h1>
+<div id="tip"></div>
+<form id="form" autocomplete="off">
+  <input id="note" maxlength="280" placeholder="Оставь записку…" aria-label="Записка" />
+  <button id="send" type="submit" aria-label="Поставить свечку">↑</button>
+</form>
+
+<script src="/vendor/three.min.js"></script>
+<script>
+(function () {
+  const TTL = 7 * 86400000;
+  const mount = document.getElementById('scene');
+  const tip = document.getElementById('tip');
+  const input = document.getElementById('note');
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  // --- сцена ---
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x05070a);
+  scene.fog = new THREE.FogExp2(0x05070a, 0.033);
+
+  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 100);
+  let theta = 0.55, phi = 1.0, radius = innerWidth < innerHeight ? 22 : 17;
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+  mount.appendChild(renderer.domElement);
+
+  scene.add(new THREE.AmbientLight(0x3a4352, 0.75));
+  const key = new THREE.DirectionalLight(0x9db6ff, 0.85);
+  key.position.set(6, 11, 5); scene.add(key);
+  const core = new THREE.PointLight(0xffa256, 0.7, 14);
+  core.position.set(0, 2.4, 0); scene.add(core);
+
+  // --- текстуры свечения ---
+  function radial(stops) {
+    const c = document.createElement('canvas'); c.width = c.height = 128;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
+    stops.forEach(s => g.addColorStop(s[0], s[1]));
+    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+  const glowTex = radial([[0, 'rgba(255,235,180,1)'], [0.18, 'rgba(255,160,70,.7)'], [1, 'rgba(255,110,30,0)']]);
+  const emberTex = radial([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,190,120,.55)'], [1, 'rgba(255,140,60,0)']]);
+
+  // --- алтарь ---
+  const stone = new THREE.MeshStandardMaterial({ color: 0x15191e, roughness: 0.82, metalness: 0.28 });
+  const topStone = new THREE.MeshStandardMaterial({ color: 0x0c1014, roughness: 0.55, metalness: 0.45 });
+
+  const pedestal = new THREE.Mesh(new THREE.CylinderGeometry(4.8, 5.3, 1.5, 64), stone);
+  pedestal.position.y = -1.15; scene.add(pedestal);
+  const base = new THREE.Mesh(new THREE.CylinderGeometry(5.9, 6.1, 0.55, 72), stone);
+  base.position.y = -0.28; scene.add(base);
+  const slab = new THREE.Mesh(new THREE.CylinderGeometry(5.55, 5.72, 0.16, 72), topStone);
+  slab.position.y = 0.05; scene.add(slab);
+
+  function ring(r, color, y, tube) {
+    const m = new THREE.Mesh(
+      new THREE.TorusGeometry(r, tube || 0.018, 6, 128),
+      new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.5 })
+    );
+    m.rotation.x = Math.PI / 2; m.position.y = y; scene.add(m);
+  }
+  ring(5.25, 0x37d9ac, 0.14);
+  ring(3.6, 0xb87b36, 0.145, 0.012);
+  ring(1.5, 0x37d9ac, 0.15, 0.01);
+
+  const traceGeo = new THREE.BoxGeometry(0.035, 0.01, 0.85);
+  for (let i = 0; i < 12; i++) {
+    const a = i * Math.PI / 6;
+    const m = new THREE.Mesh(traceGeo, new THREE.MeshBasicMaterial({ color: 0x2f9e7e, transparent: true, opacity: 0.26 }));
+    m.position.set(Math.sin(a) * 4.45, 0.145, Math.cos(a) * 4.45);
+    m.rotation.y = a; scene.add(m);
+  }
+
+  const underGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+    map: glowTex, color: 0xff9448, transparent: true, opacity: 0.16,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  }));
+  underGlow.scale.set(17, 17, 1); underGlow.position.y = -0.5; scene.add(underGlow);
+
+  // --- тлеющие частицы ---
+  const COUNT = 150;
+  const positions = new Float32Array(COUNT * 3);
+  const speeds = new Float32Array(COUNT);
+  for (let i = 0; i < COUNT; i++) {
+    positions[i * 3] = rand(-6, 6);
+    positions[i * 3 + 1] = rand(0, 9);
+    positions[i * 3 + 2] = rand(-6, 6);
+    speeds[i] = rand(0.005, 0.018);
+  }
+  const emberGeo = new THREE.BufferGeometry();
+  emberGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  scene.add(new THREE.Points(emberGeo, new THREE.PointsMaterial({
+    size: 0.1, map: emberTex, color: 0xffb266, transparent: true, opacity: 0.5,
+    blending: THREE.AdditiveBlending, depthWrite: false
+  })));
+
+  // --- свечки ---
+  const bodyGeo = new THREE.CylinderGeometry(0.17, 0.19, 1, 14);
+  const dripGeo = new THREE.SphereGeometry(0.055, 8, 6);
+  const wickGeo = new THREE.CylinderGeometry(0.012, 0.012, 0.12, 6);
+  const flameGeo = new THREE.ConeGeometry(0.085, 0.24, 10);
+  const coreGeo = new THREE.ConeGeometry(0.04, 0.14, 8);
+  const waxMat = new THREE.MeshStandardMaterial({ color: 0xe9ddc4, roughness: 0.7, emissive: 0x2a1a08, emissiveIntensity: 0.3 });
+  const wickMat = new THREE.MeshBasicMaterial({ color: 0x17120e });
+  const candles = new Map();
+
+  const pct = note => Math.max(0, Math.min(1, 1 - (Date.now() - Date.parse(note.createdAt)) / TTL));
+
+  function makeCandle(note) {
+    const g = new THREE.Group();
+    const i = note.index;
+    const a = i * 2.399963;
+    const r = Math.min(5.0, 0.6 + Math.sqrt(i + 1) * 0.53);
+    g.position.set(Math.cos(a) * r, 0.14, Math.sin(a) * r);
+
+    const mat = waxMat.clone();
+    const body = new THREE.Mesh(bodyGeo, mat);
+    body.userData.id = note.id;
+    g.add(body);
+
+    const drips = [0, 1, 2].map(k => {
+      const d = new THREE.Mesh(dripGeo, mat);
+      g.add(d); return d;
+    });
+    const wick = new THREE.Mesh(wickGeo, wickMat);
+    g.add(wick);
+
+    const flame = new THREE.Group();
+    flame.add(new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({ color: 0xff9a3c, transparent: true, opacity: 0.9, depthWrite: false })));
+    const inner = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({ color: 0xfff0b8, transparent: true, opacity: 0.95, depthWrite: false }));
+    inner.position.y = -0.03; flame.add(inner);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: glowTex, color: 0xffa24a, transparent: true, opacity: 0.45,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    glow.scale.set(1.5, 1.5, 1); flame.add(glow);
+    g.add(flame);
+    scene.add(g);
+
+    return { group: g, body, drips, wick, flame, glow, note, h: 0.03, phase: rand(0, 12), light: null, fade: 1 };
+  }
+
+  function assignLights() {
+    let i = 0;
+    candles.forEach(c => {
+      if (i < 8 && !c.light) {
+        c.light = new THREE.PointLight(0xffa04a, 0.6, 4.5);
+        c.group.add(c.light);
+      }
+      i++;
+    });
+  }
+
+  function updateCandle(c, t, dt) {
+    const p = pct(c.note);
+    const target = 0.3 + 2.0 * p;
+    c.h += (target - c.h) * Math.min(1, dt * 2.5);
+    c.body.scale.y = c.h;
+    c.body.position.y = c.h / 2;
+    c.wick.position.y = c.h + 0.03;
+    c.flame.position.y = c.h + 0.17;
+    c.drips.forEach((d, k) => d.position.set(Math.cos(k * 2.1) * 0.15, c.h - 0.09 - (k % 2) * 0.07, Math.sin(k * 2.1) * 0.15));
+
+    const f = 0.9 + Math.sin(t * 9 + c.phase) * 0.07 + Math.sin(t * 17 + c.phase * 2) * 0.04;
+    c.flame.scale.set(f, f * 1.06, f);
+    c.glow.material.opacity = (0.12 + 0.34 * p) * f;
+    if (c.light) { c.light.position.y = c.h + 0.2; c.light.intensity = (0.2 + 0.5 * p) * f; }
+
+    if (p <= 0) {
+      c.fade -= dt * 0.8;
+      c.group.scale.setScalar(Math.max(0, c.fade));
+      if (c.fade <= 0) { scene.remove(c.group); candles.delete(c.note.id); }
+    }
+  }
+
+  // --- подсказка с текстом записки ---
+  let activeId = null, tipTimer = null;
+  function hideTip() { tip.classList.remove('show'); activeId = null; }
+  function showTip(id) {
+    const c = candles.get(id);
+    if (!c) return;
+    activeId = id;
+    tip.textContent = c.note.text;
+    tip.classList.add('show');
+    clearTimeout(tipTimer);
+    tipTimer = setTimeout(hideTip, 7000);
+  }
+  function placeTip() {
+    if (!activeId) return;
+    const c = candles.get(activeId);
+    if (!c) return hideTip();
+    const v = new THREE.Vector3();
+    c.group.getWorldPosition(v);
+    v.y += c.h + 0.75;
+    v.project(camera);
+    tip.style.left = ((v.x * 0.5 + 0.5) * innerWidth) + 'px';
+    tip.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px';
+  }
+
+  // --- данные ---
+  async function load() {
+    try {
+      const r = await fetch('/api/notes', { cache: 'no-store' });
+      if (!r.ok) return;
+      const d = await r.json();
+      const ids = new Set(d.notes.map(n => n.id));
+      for (const [id, c] of candles) {
+        if (!ids.has(id)) { scene.remove(c.group); candles.delete(id); if (activeId === id) hideTip(); }
+      }
+      d.notes.forEach((n, i) => {
+        const c = candles.get(n.id);
+        if (c) c.note = n;
+        else { n.index = i; candles.set(n.id, makeCandle(n)); }
+      });
+      assignLights();
+    } catch (_) {}
+  }
+
+  document.getElementById('form').addEventListener('submit', async e => {
+    e.preventDefault();
+    const text = input.value.trim();
+    if (!text) return;
+    input.value = ''; input.blur();
+    try {
+      const r = await fetch('/api/notes', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text })
+      });
+      if (!r.ok) return;
+      const d = await r.json();
+      await load();
+      showTip(d.note.id);
+    } catch (_) {}
+  });
+
+  // --- управление камерой ---
+  const ray = new THREE.Raycaster(), mouse = new THREE.Vector2();
+  function pick(e) {
+    mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+    ray.setFromCamera(mouse, camera);
+    const hit = ray.intersectObjects([...candles.values()].map(c => c.body), false);
+    return hit.length ? hit[0].object.userData.id : null;
+  }
+  let dragging = false, moved = false, lastX = 0, lastY = 0;
+  renderer.domElement.addEventListener('pointerdown', e => {
+    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
+  });
+  addEventListener('pointermove', e => {
+    if (dragging) {
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+      theta -= dx * 0.005;
+      phi = Math.max(0.35, Math.min(1.45, phi + dy * 0.004));
+      lastX = e.clientX; lastY = e.clientY;
+    } else {
+      renderer.domElement.style.cursor = pick(e) ? 'pointer' : 'grab';
+    }
+  });
+  addEventListener('pointerup', e => {
+    if (dragging && !moved) { const id = pick(e); id ? showTip(id) : hideTip(); }
+    dragging = false;
+  });
+  renderer.domElement.addEventListener('wheel', e => {
+    radius = Math.max(11, Math.min(32, radius + e.deltaY * 0.012));
+  }, { passive: true });
+
+  addEventListener('resize', () => {
+    camera.aspect = innerWidth / innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(innerWidth, innerHeight);
+  });
+
+  // --- кадр ---
+  const clock = new THREE.Clock();
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
+    if (!dragging) theta += dt * 0.045;
+    camera.position.set(
+      radius * Math.sin(phi) * Math.sin(theta),
+      radius * Math.cos(phi),
+      radius * Math.sin(phi) * Math.cos(theta)
+    );
+    camera.lookAt(0, 1.1, 0);
+
+    candles.forEach(c => updateCandle(c, t, dt));
+
+    const p = emberGeo.attributes.position.array;
+    for (let i = 0; i < COUNT; i++) {
+      p[i * 3 + 1] += speeds[i] * dt * 60;
+      p[i * 3] += Math.sin(t + i) * dt * 0.02;
+      if (p[i * 3 + 1] > 9) { p[i * 3 + 1] = 0; p[i * 3] = rand(-6, 6); p[i * 3 + 2] = rand(-6, 6); }
+    }
+    emberGeo.attributes.position.needsUpdate = true;
+
+    placeTip();
+    renderer.render(scene, camera);
+  }
+
+  load();
+  setInterval(load, 60000);
+  animate();
+})();
+</script>
+</body>
+</html>

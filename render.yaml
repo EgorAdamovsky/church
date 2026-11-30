@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: altar-session-ci
+    env: node
+    region: frankfurt
+    plan: free
+    buildCommand: npm install --no-audit --no-fund
+    startCommand: node server.js
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_KEY
+        sync: false

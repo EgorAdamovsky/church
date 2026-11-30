@@ -1,0 +1,9 @@
+{
+  "name": "session-ci",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Шуточный общий алтарь с записками перед сессией. Без внешних зависимостей.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
