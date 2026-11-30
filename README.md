@@ -1,39 +1,39 @@
 # Алтарь
 
-3D-алтарь: записка становится свечкой на общем алтаре, свечка тает и гаснет за 7 дней. В интерфейсе только алтарь и одна строка ввода.
+3D-алтарь: записка становится свечкой на общем алтаре, свечка тает и гаснет за 7 дней. На экране только алтарь и одна строка ввода.
 
-## Как устроено
+## Из чего состоит
 
-- Один статический `index.html` + `vendor/three.min.js` (Three.js лежит локально).
-- Данные — напрямую в Supabase через REST, без своего сервера. В `index.html` задан `SUPABASE_URL` и публичный `SUPABASE_KEY` (publishable/anon).
-- Хостинг — GitHub Pages. Никакого Render, Node.js и баз данных на сервере.
+- `index.html` — весь сайт (Three.js + логика).
+- `vendor/three.min.js` — Three.js локально, без CDN.
+- `supabase.sql` — таблица и права доступа, выполняется один раз.
+- Хостинг: GitHub Pages. Хранилище: Supabase. Больше ничего нет: своего сервера, Node.js и сборки не нужно.
 
 ## Настройка (один раз)
 
-1. В Supabase → **SQL Editor** выполнить `supabase.sql` (создаст таблицу и политики).
-2. В Supabase → **Project Settings → API** скопировать **Project URL** и **publishable/anon** key.
-3. Вставить их в `index.html`:
+1. **Supabase** → SQL Editor → New query → вставить `supabase.sql` → Run.
+2. **Supabase** → Project Settings → API Keys → скопировать publishable key (`sb_publishable_...`) и вставить в `index.html`:
+   ```js
+   const SUPABASE_KEY = '...';
+   ```
+3. **GitHub** → репозиторий → Settings → General → внизу Change visibility → Public (для бесплатных Pages репозиторий должен быть публичным; ключ Supabase публичный по своей природе).
+4. **GitHub** → Settings → Pages → Source: Deploy from a branch → ветка `main`, папка `/ (root)`.
 
-```js
-const SUPABASE_URL = 'https://<project-ref>.supabase.co';
-const SUPABASE_KEY = '<publishable-key>';
-```
-
-4. Запушить в GitHub.
-5. В репозитории: **Settings → Pages → Build and deployment → Source: Deploy from a branch**, ветка `main`, папка `/ (root)`. Сайт будет на `https://<user>.github.io/<repo>/`.
+Через минуту сайт будет на `https://<логин>.github.io/church/`.
 
 ## Локальный просмотр
 
-Открывать `index.html` лучше не через `file://`, а через любой статический сервер, например:
-
 ```bash
 npx --yes serve .
-# или
-python -m http.server 8000
 ```
+
+Открывать `file://` нельзя — нужен http-сервер.
 
 ## Поведение
 
-- Высота свечки = оставшееся время жизни (7 дней), пламя мигает, по истечении свечка исчезает.
+- Высота свечки = остаток от 7 дней; пламя мигает, по истечении свечка исчезает.
 - Клик по свечке показывает текст записки.
-- Записки старше 7 дней не запрашиваются; физически удалить их можно SQL-запросом из конца `supabase.sql`.
+- Записки старше 7 дней не запрашиваются, но остаются в таблице. Почистить:
+  ```sql
+  delete from notes where created_at < now() - interval '7 days';
+  ```

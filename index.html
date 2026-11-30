@@ -294,10 +294,12 @@
         headers: { ...SB_HEADERS, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
         body: JSON.stringify({ id, text, created_at: new Date().toISOString() })
       });
-      if (!r.ok) return;
+      if (!r.ok) { input.value = text; return; }
       await load();
       showTip(id);
-    } catch (_) {}
+    } catch (_) {
+      input.value = text;
+    }
   });
 
   // --- управление камерой ---
@@ -365,7 +367,9 @@
   }
 
   load();
-  setInterval(load, 60000);
+  setInterval(() => { if (!document.hidden) load(); }, 45000);
+  addEventListener('focus', load);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
   animate();
 })();
 </script>
