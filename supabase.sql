@@ -1,4 +1,4 @@
--- Выполни это в Supabase → SQL Editor → New query → Run
+-- Выполни один раз в Supabase → SQL Editor → New query → Run
 create table if not exists notes (
   id text primary key,
   text text not null check (char_length(text) between 1 and 280),
@@ -7,10 +7,15 @@ create table if not exists notes (
 
 create index if not exists notes_created_at_idx on notes (created_at);
 
--- RLS оставляем включённым: сервер использует service_role key и обходит политики.
 alter table notes enable row level security;
 
--- Если вместо service_role решишь использовать anon key, раскомментируй политики:
--- create policy "anon select" on notes for select to anon using (true);
--- create policy "anon insert" on notes for insert to anon with check (true);
--- create policy "anon delete" on notes for delete to anon using (true);
+drop policy if exists "public read" on notes;
+drop policy if exists "public insert" on notes;
+
+-- Читать и добавлять может любой посетитель сайта (ключ publishable/anon).
+create policy "public read" on notes for select to anon using (true);
+create policy "public insert" on notes for insert to anon with check (true);
+
+-- Удаление через anon запрещено: старые записи просто не показываются.
+-- Почистить их вручную можно так:
+-- delete from notes where created_at < now() - interval '7 days';
