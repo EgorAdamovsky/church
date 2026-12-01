@@ -83,7 +83,7 @@
   scene.fog = new THREE.FogExp2(0x070810, 0.019);
 
   const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 420);
-  let theta = 0.78, phi = 1.40, radius = innerWidth < 760 ? 19 : 15;
+  let theta = 0.78, phi = 1.10, radius = innerWidth < 760 ? 12 : 9;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -1420,7 +1420,7 @@
       radius * Math.cos(phi) + 0.7,
       radius * Math.sin(phi) * Math.cos(theta)
     );
-    camera.lookAt(0, 1.6, 0);
+    camera.lookAt(0, 0.6, 0);
 
     updateCandles(t, dt);
 
