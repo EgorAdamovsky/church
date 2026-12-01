@@ -42,6 +42,7 @@
   const tip = $('tip');
   const tipWho = $('who');
   const tipWhat = $('what');
+  const tipBurn = $('tipBurn');
   const nameInput = $('name');
   const noteInput = $('note');
   const form = $('panel');
@@ -1084,18 +1085,39 @@
   // ---------- подсказка ----------
   let activeId = null, pinUntil = 0;
   function hideTip() { tip.classList.remove('show'); activeId = null; }
+  function burnLeft(note) {
+    const total = (note.days || BASE_DAYS) * DAY;
+    const remain = total - (Date.now() - Number(note.createdAt));
+    if (remain <= 0) return 'сгорит через 0 сек';
+    if (remain >= DAY) {
+      const d = Math.floor(remain / DAY) || 1;
+      return 'сгорит через ' + d + ' ' + dayWord(d);
+    }
+    if (remain >= 3600000) {
+      const h = Math.floor(remain / 3600000) || 1;
+      return 'сгорит через ' + h + ' ' + (h === 1 ? 'час' : (h >= 2 && h <= 4 ? 'часа' : 'часов'));
+    }
+    if (remain >= 60000) {
+      const m = Math.floor(remain / 60000) || 1;
+      return 'сгорит через ' + m + ' ' + (m === 1 ? 'минуту' : (m >= 2 && m <= 4 ? 'минуты' : 'минут'));
+    }
+    const s = Math.max(1, Math.floor(remain / 1000));
+    return 'сгорит через ' + s + ' ' + (s === 1 ? 'секунду' : (s >= 2 && s <= 4 ? 'секунды' : 'секунд'));
+  }
   function showTip(id) {
     const c = candles.get(id);
     if (!c) return;
     activeId = id;
     tipWho.textContent = c.note.name;
     tipWhat.textContent = c.note.text;
+    tipBurn.textContent = burnLeft(c.note);
     tip.classList.add('show');
   }
   function placeTip() {
     if (!activeId) return;
     const c = candles.get(activeId);
     if (!c) return hideTip();
+    tipBurn.textContent = burnLeft(c.note);
     const v = new THREE.Vector3();
     c.group.getWorldPosition(v);
     v.y += c.H * Math.max(0.08, progress(c.note)) + 0.42;

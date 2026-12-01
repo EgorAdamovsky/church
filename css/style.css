@@ -140,6 +140,7 @@ body::after {
   text-transform: uppercase; color: #ffb26a;
 }
 #what { display: block; font-size: 15px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
+#tipBurn { display: block; margin-top: 6px; font-size: 12px; letter-spacing: .06em; color: #d8a66a; }
 
 #gameCard { width: min(700px, calc(100% - 20px)); padding: 18px 24px 20px; }
 #gTitle {
