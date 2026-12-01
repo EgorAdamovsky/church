@@ -83,7 +83,7 @@
   scene.fog = new THREE.FogExp2(0x070810, 0.019);
 
   const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 420);
-  let theta = 0.78, phi = 1.28, radius = innerWidth < 760 ? 23 : 18;
+  let theta = 0.78, phi = 1.40, radius = innerWidth < 760 ? 19 : 15;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -115,67 +115,331 @@
     scene.add(m);
   })();
 
-  // звёзды
+  // ---------- небо ----------
+  // одна туча звёзд: круглые, разной яркости и кегля, мерцают, у горизонта тускнеют
+  const STAR_TINT = [0xeaf1ff, 0xcfdcf2, 0x9fb0cc].map(h => new THREE.Color(h));
+  const skyStars = { pos: [], col: [], size: [], alpha: [], phase: [] };
+
+  function addSkyStar(p, el, opt) {
+    const up = Math.min(1, Math.max(0, el / 0.21));
+    const dim = 0.45 + 0.55 * up;
+    const c = STAR_TINT[opt.tint || 0];
+    skyStars.pos.push(p.x, p.y, p.z);
+    skyStars.col.push(c.r, c.g, c.b);
+    skyStars.size.push(opt.size);
+    skyStars.alpha.push(opt.alpha * dim);
+    skyStars.phase.push(Math.random());
+  }
+
   (function stars() {
-    const N = 900;
-    const pos = new Float32Array(N * 3);
+    const N = 4200;
     for (let i = 0; i < N; i++) {
       const a = Math.random() * Math.PI * 2;
-      const y = 0.08 + Math.random() * 0.9;
+      const y = 0.015 + Math.random() * 0.985;
       const r = Math.sqrt(1 - y * y);
       const d = 150 + Math.random() * 20;
-      pos[i * 3] = Math.cos(a) * r * d;
-      pos[i * 3 + 1] = y * d;
-      pos[i * 3 + 2] = Math.sin(a) * r * d;
+      const v = Math.random();
+      addSkyStar(
+        new THREE.Vector3(Math.cos(a) * r * d, y * d, Math.sin(a) * r * d),
+        Math.asin(y),
+        v < 0.06
+          ? { size: 1.25 + Math.random() * 0.7, alpha: 0.95, tint: 0 }
+          : v < 0.34
+            ? { size: 0.95 + Math.random() * 0.35, alpha: 0.8, tint: 1 }
+            : { size: 0.55 + Math.random() * 0.3, alpha: 0.6, tint: 2 }
+      );
     }
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    const mat = new THREE.PointsMaterial({
-      color: 0xa9b8d4, size: 0.85, transparent: true, opacity: 0.75,
-      sizeAttenuation: true, fog: false, depthWrite: false
-    });
-    scene.add(new THREE.Points(geo, mat));
   })();
 
-  // выдуманные созвездия утерянной цивилизации
+  // ---------- созвездия утерянной техники ----------
+  // образы не из синтаксиса, а вещи утерянной цивилизации: монитор, дискета, диск, флешка,
+  // мышь, телефон, фотоаппарат, курсор, наушники, окно программы, кассета, лампа, будильник,
+  // колонка, спутник, калькулятор, батарейка, джойстик, штекер, микрофон, вышка.
+  // как настоящие: редкие звёзды в узлах фигуры и еле видимые линии между ними;
+  // размеры от карликовых до огромных, по небу разложены неровно
   const constellations = [];
   (function constellationSky() {
-    const d = 148;
-    // знаки утерянных языков: <> {} </> && -> [] 101
-    const shapes = [
-      { az: 2.95, el: 0.06, p: [[-0.06,-0.04],[-0.06,0.04],[0.06,0.04],[0.06,-0.04]] },
-      { az: 3.25, el: 0.10, p: [[-0.09,-0.03],[-0.05,0.03],[0,0],[0.05,0.03],[0.09,-0.03]] },
-      { az: 3.55, el: 0.07, p: [[-0.05,-0.04],[-0.09,0],[-0.05,0.04],[0.05,0.04],[0.09,0],[0.05,-0.04]] },
-      { az: 3.85, el: 0.11, p: [[-0.08,0.04],[-0.02,0.04],[-0.05,-0.04],[0.01,-0.04],[0.08,0.04]] },
-      { az: 4.15, el: 0.08, p: [[-0.08,0],[-0.03,0.04],[0.02,0],[0.07,0.04]] },
-      { az: 4.45, el: 0.12, p: [[-0.09,0],[-0.02,0],[0.03,0.035],[0.09,0],[0.03,-0.035],[-0.02,0]] },
-      { az: 4.75, el: 0.09, p: [[-0.08,0.04],[-0.02,-0.04],[0.04,0.04],[0.08,-0.04]] }
-    ];
-    const point = (az, el) => {
+    const d = 156;
+    const at = (az, el) => {
       const r = Math.cos(el) * d;
       return new THREE.Vector3(Math.cos(az) * r, Math.sin(el) * d, Math.sin(az) * r);
     };
-    shapes.forEach((sh, k) => {
-      const pts = sh.p.map(q => point(sh.az + q[0], sh.el + q[1]));
-      const arr = [];
-      for (let i = 0; i < pts.length - 1; i++) {
-        arr.push(pts[i].x, pts[i].y, pts[i].z, pts[i+1].x, pts[i+1].y, pts[i+1].z);
+
+    const figures = [
+      { // монитор — огромный: экран, шея, подставка
+        name: 'монитор',
+        az: 0.10, el: 0.148, w: 0.185, h: 0.094, rot: 0.06, c: 2,
+        n: [[-.85, .58], [.85, .58], [.85, -.02], [-.85, -.02],
+            [-.14, -.02], [.14, -.02], [-.3, -.62], [.3, -.62], [-.55, -.86], [.55, -.86]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 6], [5, 7], [6, 8], [7, 9], [8, 9]] },
+      { // дискета — карлик: корпус, шторка, наклейка
+        name: 'дискета',
+        az: 0.40, el: 0.198, w: 0.055, h: 0.050, rot: -0.14, c: 0,
+        n: [[-.8, .8], [.8, .8], [.8, -.8], [-.8, -.8],
+            [-.42, .8], [-.42, .28], [.2, .28], [.2, .8],
+            [-.62, -.62], [.62, -.62], [.62, -.2], [-.62, -.2]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7],
+            [8, 9], [9, 10], [10, 11], [11, 8]] },
+      { // диск — крупный: обод и отверстие
+        name: 'диск',
+        az: 0.69, el: 0.126, w: 0.125, h: 0.100, rot: 0.20, c: 1,
+        n: [[1, 0], [.809, .588], [.309, .951], [-.309, .951], [-.809, .588], [-1, 0],
+            [-.809, -.588], [-.309, -.951], [.309, -.951], [.809, -.588],
+            [.28, 0], [0, .28], [-.28, 0], [0, -.28]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 0],
+            [10, 11], [11, 12], [12, 13], [13, 10]] },
+      { // флешка — карлик, повёрнута: корпус и разъём
+        name: 'флешка',
+        az: 1.01, el: 0.208, w: 0.042, h: 0.052, rot: 0.45, c: 0,
+        n: [[-.36, .95], [.36, .95], [.36, -.55], [-.36, -.55], [-.36, .1], [.36, .1],
+            [-.18, -.55], [-.18, -.95], [.18, -.95], [.18, -.55]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [6, 7], [7, 8], [8, 9]] },
+      { // мышь — средняя: плоское дно, купол, шов кнопки и колесо
+        name: 'мышь',
+        az: 1.30, el: 0.134, w: 0.082, h: 0.080, rot: -0.30, c: 1,
+        n: [[0, .82], [.34, .70], [.56, .38], [.68, -.04], [.60, -.40], [.40, -.58],
+            [-.40, -.58], [-.60, -.40], [-.68, -.04], [-.56, .38], [-.34, .70],
+            [0, .26], [-.09, .52], [-.09, .38], [.09, .38], [.09, .52]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 0],
+            [0, 11], [12, 13], [13, 14], [14, 15]] },
+
+      { // телефон — средний, выше: корпус, экран, кнопка
+        name: 'телефон',
+        az: 1.61, el: 0.180, w: 0.062, h: 0.078, rot: 0.12, c: 1,
+        n: [[-.5, .95], [.5, .95], [.5, -.95], [-.5, -.95], [-.35, .72], [.35, .72], [.35, -.55], [-.35, -.55], [0, -.78]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4]] },
+      { // фотоаппарат — огромный: корпус, объектив, вспышка
+        name: 'фотоаппарат',
+        az: 1.90, el: 0.126, w: 0.140, h: 0.100, rot: 0.10, j: 0.04, c: 2,
+        n: [[-1, .35], [1, .35], [1, -.45], [-1, -.45],
+            [-.25, .35], [-.25, .72], [.25, .72], [.25, .35],
+            [.33, -.03], [.23, .24], [0, .35], [-.23, .24],
+            [-.33, -.03], [-.23, -.3], [0, -.41], [.23, -.3],
+            [.55, .22], [.85, .22]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7],
+            [8, 9], [9, 10], [10, 11], [11, 12], [12, 13], [13, 14], [14, 15], [15, 8],
+            [16, 17]] },
+      { // курсор — карлик, выше всех
+        name: 'курсор',
+        az: 2.22, el: 0.208, w: 0.045, h: 0.052, rot: 0.35, c: 0,
+        n: [[-.55, .95], [-.55, -.72], [-.2, -.3], [.05, -.9], [.3, -.8], [.05, -.2], [.6, -.22]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 0]] },
+      { // наушники — огромные: дуга и две чашки
+        name: 'наушники',
+        az: 2.51, el: 0.130, w: 0.155, h: 0.092, rot: -0.20, c: 1,
+        n: [[-.7, -.25], [-.6, .35], [-.25, .68], [.25, .68], [.6, .35], [.7, -.25],
+            [-.85, -.25], [-.55, -.25], [-.55, -.8], [-.85, -.8],
+            [.85, -.25], [.55, -.25], [.55, -.8], [.85, -.8]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5],
+            [6, 7], [7, 8], [8, 9], [9, 6], [10, 11], [11, 12], [12, 13], [13, 10]] },
+      { // окно программы — карлик: рамка, полоса и три точки
+        name: 'окно программы',
+        az: 2.80, el: 0.196, w: 0.068, h: 0.052, rot: 0.15, c: 0,
+        n: [[-.9, .7], [.9, .7], [.9, -.7], [-.9, -.7], [-.9, .42], [.9, .42],
+            [-.72, .56], [-.55, .56], [-.38, .56]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [6, 7], [7, 8]] },
+      { // кассета — крупная: корпус, две катушки, лента
+        name: 'кассета',
+        az: 3.12, el: 0.122, w: 0.125, h: 0.080, rot: 0.10, c: 1,
+        n: [[-1, .58], [1, .58], [1, -.58], [-1, -.58],
+            [-.10, .03], [-.23, .255], [-.49, .255], [-.62, .03], [-.49, -.195], [-.23, -.195], [-.36, .03],
+            [.10, .03], [.23, .255], [.49, .255], [.62, .03], [.49, -.195], [.23, -.195], [.36, .03]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0],
+            [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 4], [10, 5], [10, 8],
+            [11, 12], [12, 13], [13, 14], [14, 15], [15, 16], [16, 11], [17, 12], [17, 15],
+            [10, 17]] },
+      { // настольная лампа — мелкая: основание, стойка, абажур
+        name: 'лампа',
+        az: 3.41, el: 0.188, w: 0.062, h: 0.076, rot: -0.10, c: 0,
+        n: [[-.55, -.88], [.55, -.88], [.36, -.70], [-.36, -.70],
+            [0, -.70], [0, .34],
+            [-.36, .34], [.36, .34], [.16, .82], [-.16, .82]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5],
+            [6, 7], [7, 8], [8, 9], [9, 6], [5, 6], [5, 7]] },
+      { // будильник — крупный: циферблат, стрелки, два звонка, ножки
+        name: 'будильник',
+        az: 3.70, el: 0.138, w: 0.095, h: 0.098, rot: 0.25, c: 1,
+        n: [[0, .92], [.54, .74], [.87, .26], [.87, -.26], [.54, -.74],
+            [0, -.92], [-.54, -.74], [-.87, -.26], [-.87, .26], [-.54, .74],
+            [-.52, .98], [-.26, 1.04], [-.34, 1.22],
+            [.52, .98], [.26, 1.04], [.34, 1.22],
+            [0, 0], [0, .56], [.44, -.10], [-.30, -.98], [.30, -.98]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 0],
+            [10, 11], [11, 12], [12, 10], [13, 14], [14, 15], [15, 13],
+            [16, 17], [16, 18], [6, 19], [4, 20]] },
+      { // колонка — карлик: корпус и два динамика
+        name: 'колонка',
+        az: 4.02, el: 0.196, w: 0.048, h: 0.066, rot: 0.05, c: 0,
+        n: [[-.7, .95], [.7, .95], [.7, -.95], [-.7, -.95],
+            [0, .77], [.23, .68], [.32, .45], [.23, .22], [0, .13], [-.23, .22], [-.32, .45], [-.23, .68],
+            [0, -.08], [.23, -.17], [.32, -.4], [.23, -.63], [0, -.72], [-.23, -.63], [-.32, -.4], [-.23, -.17]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0],
+            [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10], [10, 11], [11, 4],
+            [12, 13], [13, 14], [14, 15], [15, 16], [16, 17], [17, 18], [18, 19], [19, 12]] },
+      { // спутник — крупный: корпус, две панели, антенна
+        name: 'спутник',
+        az: 4.31, el: 0.124, w: 0.140, h: 0.080, rot: -0.15, c: 1,
+        n: [[-.30, .40], [.30, .40], [.30, -.40], [-.30, -.40],
+            [-.95, .60], [-.95, .10], [-.44, .10], [-.44, .60], [-.70, .60], [-.70, .10],
+            [.95, .60], [.95, .10], [.44, .10], [.44, .60], [.70, .60], [.70, .10],
+            [-.30, .25], [-.44, .25], [.30, .25], [.44, .25],
+            [0, .40], [-.12, .72], [.12, .72]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0],
+            [4, 5], [5, 6], [6, 7], [7, 4], [8, 9],
+            [10, 11], [11, 12], [12, 13], [13, 10], [14, 15],
+            [16, 17], [18, 19],
+            [20, 21], [20, 22], [21, 22]] },
+
+      { // калькулятор — мелкий: корпус, экран, клавиши
+        name: 'калькулятор',
+        az: 4.60, el: 0.172, w: 0.062, h: 0.072, rot: 0.20, c: 0,
+        n: [[-.62, .95], [.62, .95], [.62, -.95], [-.62, -.95],
+            [-.45, .75], [.45, .75], [.45, .35], [-.45, .35],
+            [-.3, 0], [0, 0], [.3, 0], [-.3, -.45], [0, -.45], [.3, -.45], [-.3, -.8], [0, -.8], [.3, -.8]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [7, 4],
+            [8, 9], [9, 10], [11, 12], [12, 13], [14, 15], [15, 16],
+            [8, 11], [11, 14], [9, 12], [12, 15], [10, 13], [13, 16]] },
+      { // батарейка — средняя: корпус, клемма, заряд
+        name: 'батарейка',
+        az: 4.92, el: 0.128, w: 0.080, h: 0.086, rot: -0.22, c: 1,
+        n: [[-.6, .7], [.6, .7], [.6, -.7], [-.6, -.7],
+            [-.25, .7], [-.25, .92], [.25, .92], [.25, .7],
+            [-.6, .4], [.6, .4],
+            [-.3, -.34], [-.3, -.6], [.1, -.34], [.1, -.6], [.3, -.47], [.5, -.47]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [5, 6], [6, 7], [8, 9],
+            [10, 11], [12, 13], [14, 15]] },
+      { // джойстик — мелкий: база, ручка, две кнопки
+        name: 'джойстик',
+        az: 5.21, el: 0.194, w: 0.058, h: 0.064, rot: 0.12, c: 0,
+        n: [[-.9, -.7], [.9, -.7], [.9, -.25], [-.9, -.25],
+            [-.22, -.25], [-.22, .25], [-.5, .5], [0, .82], [.5, .5], [.22, .25], [.22, -.25],
+            [-.58, -.48], [-.4, -.48], [.4, -.48], [.58, -.48]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0],
+            [4, 5], [5, 6], [6, 7], [7, 8], [8, 9], [9, 10],
+            [11, 12], [13, 14]] },
+      { // штекер — большой: корпус, два штыря, кабель
+        name: 'штекер',
+        az: 5.50, el: 0.134, w: 0.105, h: 0.090, rot: 0.18, c: 1,
+        n: [[-.7, .4], [.7, .4], [.7, -.5], [-.7, -.5],
+            [-.42, .4], [-.42, .92], [-.14, .4], [-.14, .92],
+            [0, -.5], [0, -.72], [-.3, -.95], [.3, -.95]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 0], [4, 5], [6, 7], [8, 9], [9, 10], [9, 11]] },
+      { // микрофон — карлик: головка, решётка, ручка, подставка
+        name: 'микрофон',
+        az: 5.79, el: 0.192, w: 0.060, h: 0.058, rot: 0.10, c: 0,
+        n: [[-.32, .40], [-.18, .72], [0, .82], [.18, .72], [.32, .40], [.32, .10], [-.32, .10],
+            [-.22, .02], [.22, .02], [-.30, -.62], [.30, -.62],
+            [-.46, -.72], [.46, -.72],
+            [-.18, .30], [.18, .30], [-.18, .52], [.18, .52]],
+        e: [[0, 1], [1, 2], [2, 3], [3, 4], [4, 5], [5, 6], [6, 0],
+            [6, 7], [5, 8], [7, 8], [7, 9], [8, 10], [9, 10],
+            [9, 11], [10, 12], [11, 12],
+            [13, 14], [15, 16]] },
+
+      { // вышка — узкая и высокая: опоры, раскосы, мачта
+        name: 'вышка',
+        az: 6.08, el: 0.120, w: 0.056, h: 0.106, rot: 0.04, c: 0,
+        n: [[-.62, -.95], [.62, -.95], [0, .55], [-.42, -.45], [.42, -.45],
+            [-.24, -.05], [.24, -.05], [0, 1.0], [-.18, .82], [.18, .82], [0, .82]],
+        e: [[0, 2], [1, 2], [3, 4], [5, 6], [0, 4], [1, 3], [3, 6], [4, 5],
+            [2, 7], [8, 10], [10, 9]] }
+    ];
+
+    figures.forEach((g, k) => {
+      // фигуры провёрнуты под разными углами, узлы чуть сдвинуты — никакой линейки
+      const cs = Math.cos(g.rot || 0), sn = Math.sin(g.rot || 0);
+      const j = g.j || 0.06;
+      const nodes = g.n.map(q => {
+        const nx = q[0] * cs - q[1] * sn;
+        const ny = q[0] * sn + q[1] * cs;
+        return at(
+          g.az + (nx + A.rand(-j, j)) * g.w,
+          g.el + (ny + A.rand(-j, j)) * g.h
+        );
+      });
+      // одиночные звёзды рядом с фигурой — как у настоящих созвездий
+      const pts = nodes.slice();
+      for (let i = 0; i < (g.c || 0); i++) {
+        pts.push(at(g.az + A.rand(-1.2, 1.2) * g.w, g.el + A.rand(-1.15, 1.15) * g.h));
       }
-      const lg = new THREE.BufferGeometry();
-      lg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
-      const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({
-        color: 0xa8c9ef, transparent: true, opacity: 0.3,
-        depthWrite: false, fog: false, blending: THREE.AdditiveBlending
-      }));
-      const pg = new THREE.BufferGeometry().setFromPoints(pts);
-      const dots = new THREE.Points(pg, new THREE.PointsMaterial({
-        color: 0xe2ecff, size: 3.0, transparent: true, opacity: 0.85,
-        depthWrite: false, fog: false, blending: THREE.AdditiveBlending
-      }));
-      scene.add(line, dots);
-      constellations.push({ line, dots, phase: k * 1.7 });
+      const segs = [];
+      g.e.forEach(pair => {
+        const a = pts[pair[0]], b = pts[pair[1]];
+        if (a && b) segs.push(a, b);
+      });
+      // у крупных созвездий звёзды в узлах ярче, у карликов — скромнее
+      const bs = 0.72 + Math.min(1.9, g.w) * 3.4;
+      const rnd = A.mulberry32(900 + k * 37);
+      pts.forEach((p, i) => {
+        const bright = rnd();
+        if (i >= nodes.length) {
+          addSkyStar(p, g.el, { size: 0.85 + rnd() * 0.35, alpha: 0.7, tint: 1 });
+        } else {
+          addSkyStar(p, g.el, bright < 0.55
+            ? { size: (1.9 + bright * 1.1) * bs, alpha: 1, tint: 0 }
+            : bright < 0.88
+              ? { size: 1.45 * bs, alpha: 0.95, tint: 0 }
+              : { size: 0.95, alpha: 0.75, tint: 1 });
+        }
+      });
+      const up = Math.min(1, Math.max(0, g.el / 0.25));
+      const line = new THREE.LineSegments(
+        new THREE.BufferGeometry().setFromPoints(segs),
+        new THREE.LineBasicMaterial({
+          color: 0x9fb4d0, transparent: true, opacity: 0.06,
+          depthWrite: false, fog: false
+        })
+      );
+      scene.add(line);
+      constellations.push({
+        line, phase: k * 1.7, dim: 0.7 + 0.3 * up,
+        name: g.name, pts: nodes, reach: 58 + Math.min(0.22, g.w) * 300
+      });
     });
   })();
+
+  // сборка тучи: круглая точка, мерцание и затухание у горизонта — в шейдере
+  const starGeo = new THREE.BufferGeometry();
+  starGeo.setAttribute('position', new THREE.Float32BufferAttribute(skyStars.pos, 3));
+  starGeo.setAttribute('aColor', new THREE.Float32BufferAttribute(skyStars.col, 3));
+  starGeo.setAttribute('aSize', new THREE.Float32BufferAttribute(skyStars.size, 1));
+  starGeo.setAttribute('aAlpha', new THREE.Float32BufferAttribute(skyStars.alpha, 1));
+  starGeo.setAttribute('aPhase', new THREE.Float32BufferAttribute(skyStars.phase, 1));
+  const starUniforms = { uTime: { value: 0 }, uScale: { value: 470 } };
+  const starMat = new THREE.ShaderMaterial({
+    uniforms: starUniforms,
+    vertexShader: [
+      'attribute vec3 aColor;',
+      'attribute float aSize;',
+      'attribute float aAlpha;',
+      'attribute float aPhase;',
+      'uniform float uTime;',
+      'uniform float uScale;',
+      'varying vec3 vColor;',
+      'varying float vAlpha;',
+      'void main() {',
+      '  vec4 mv = modelViewMatrix * vec4(position, 1.0);',
+      '  float tw = 0.78 + 0.22 * sin(uTime * 1.6 + aPhase * 6.2831);',
+      '  vColor = aColor;',
+      '  vAlpha = aAlpha * tw;',
+      '  gl_PointSize = aSize * uScale / max(1.0, -mv.z);',
+      '  gl_Position = projectionMatrix * mv;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'varying vec3 vColor;',
+      'varying float vAlpha;',
+      'void main() {',
+      '  vec2 d = gl_PointCoord - vec2(0.5);',
+      '  float r = length(d) * 2.0;',
+      '  float a = 1.0 - smoothstep(0.18, 1.0, r);',
+      '  if (a <= 0.002) discard;',
+      '  gl_FragColor = vec4(vColor, a * vAlpha);',
+      '}'
+    ].join('\n'),
+    transparent: true, depthWrite: false, fog: false
+  });
+  scene.add(new THREE.Points(starGeo, starMat));
 
   // луна
   const moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -399,7 +663,7 @@
     const rr = A.mulberry32(913);
     for (let i = 0; i < 9; i++) {
       const a = (i / 9) * Math.PI * 2 + rr() * 0.45;
-      const r = 13 + rr() * 5;
+      const r = 17.5 + rr() * 6;
       const h = 3.6 + rr() * 3.4;
       const geo = new THREE.CylinderGeometry(0.55 + rr() * 0.3, 1.0 + rr() * 0.5, h, 7, 3);
       const p = geo.attributes.position;
@@ -423,8 +687,8 @@
     const leafMat = new THREE.MeshStandardMaterial({ color: 0x0b1410, roughness: 1, flatShading: true });
     for (let i = 0; i < 38; i++) {
       const a = rr() * Math.PI * 2;
-      const r = 24 + rr() * 58;
-      const h = 7 + rr() * 11;
+      const r = 30 + rr() * 52;
+      const h = 6 + rr() * 8;
       const x = Math.cos(a) * r, z = Math.sin(a) * r;
       const baseY = -1.9 + A.noise3(x * 0.08, 1.7, z * 0.08) * 0.95;
       const tree = new THREE.Group();
@@ -455,7 +719,7 @@
       const r = 82 + rr() * 34;
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mat);
       m.position.set(Math.cos(a) * r, -3, Math.sin(a) * r);
-      m.scale.set(24 + rr() * 22, 8 + rr() * 9, 24 + rr() * 22);
+      m.scale.set(24 + rr() * 22, 6 + rr() * 5, 24 + rr() * 22);
       m.rotation.y = rr() * 6.28;
       scene.add(m);
     }
@@ -477,7 +741,8 @@
     for (let i = 0; i < 34; i++) {
       const a = (i / 34) * Math.PI * 2 + (rr() - 0.5) * 0.26;
       const rad = 7.5 + rr() * 11;
-      const h = 1.2 + rr() * 3.8;
+      // у алтаря плиты низкие, дальше к горизонту — выше: камера стоит низко и не должна упираться в стену
+      const h = 0.8 + rr() * 1.3 + Math.max(0, rad - 9) * 0.2;
       const w = 0.7 + rr() * 1.5;
       const group = new THREE.Group();
       group.position.set(Math.cos(a) * rad, -1.9 + h * 0.38, Math.sin(a) * rad);
@@ -549,7 +814,7 @@
 
     for (let i = 0; i < 12; i++) {
       const a = (i / 12) * Math.PI * 2 + (rr() - 0.5) * 0.34;
-      const rad = 12 + rr() * 13;
+      const rad = 18 + rr() * 11;
       const h = 4 + rr() * 6.5;
       const g = new THREE.Group();
       g.position.set(Math.cos(a) * rad, -1.9, Math.sin(a) * rad);
@@ -990,6 +1255,39 @@
     return found;
   }
 
+  // ---------- подписи созвездий ----------
+  // ловим не лучом, а экранным расстоянием до узлов фигуры: линии тонкие, в них не попасть
+  const skyName = $('skyName');
+  let hoverFig = -1;
+  const skyV = new THREE.Vector3();
+  const skyW = new THREE.Vector3();
+
+  function skyAt(x, y) {
+    let fig = -1, best = 1e9;
+    for (let i = 0; i < constellations.length; i++) {
+      const c = constellations[i];
+      let near = 1e9;
+      for (let k = 0; k < c.pts.length; k++) {
+        skyW.copy(c.pts[k]).applyMatrix4(camera.matrixWorldInverse);
+        if (skyW.z > -2) continue;
+        skyV.copy(skyW).applyMatrix4(camera.projectionMatrix);
+        const sx = (skyV.x * 0.5 + 0.5) * innerWidth;
+        const sy = (-skyV.y * 0.5 + 0.5) * innerHeight;
+        const dd = (sx - x) * (sx - x) + (sy - y) * (sy - y);
+        if (dd < near) near = dd;
+      }
+      if (near < c.reach * c.reach && near < best) { best = near; fig = i; }
+    }
+    return fig;
+  }
+
+  function hideSkyName() {
+    if (hoverFig !== -1) {
+      hoverFig = -1;
+      skyName.classList.remove('show');
+    }
+  }
+
   let dragging = false, moved = false, lastX = 0, lastY = 0;
 
   renderer.domElement.addEventListener('pointerdown', e => {
@@ -998,12 +1296,24 @@
 
   addEventListener('pointermove', e => {
     if (dragging) {
+      hideSkyName();
       const dx = e.clientX - lastX, dy = e.clientY - lastY;
       if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
       theta -= dx * 0.0052;
-      phi = Math.max(0.26, Math.min(1.36, phi - dy * 0.0042));
+      phi = Math.max(0.26, Math.min(1.5, phi - dy * 0.0042));
       lastX = e.clientX; lastY = e.clientY;
       return;
+    }
+
+    hoverFig = skyAt(e.clientX, e.clientY);
+    if (hoverFig >= 0) {
+      const c = constellations[hoverFig];
+      skyName.textContent = c.name;
+      skyName.style.left = (e.clientX + 16) + 'px';
+      skyName.style.top = (e.clientY + 20) + 'px';
+      skyName.classList.add('show');
+    } else {
+      skyName.classList.remove('show');
     }
 
     const p = pick(e);
@@ -1110,7 +1420,7 @@
       radius * Math.cos(phi) + 0.7,
       radius * Math.sin(phi) * Math.cos(theta)
     );
-    camera.lookAt(0, 1.25, 0);
+    camera.lookAt(0, 1.6, 0);
 
     updateCandles(t, dt);
 
@@ -1144,11 +1454,13 @@
 
     fireLight.intensity = 0.28 + Math.sin(t * 6.2) * 0.04 + Math.sin(t * 11.7) * 0.025;
     moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
-    constellations.forEach(c => {
-      const k = 0.72 + 0.28 * Math.sin(t * 0.32 + c.phase);
-      c.line.material.opacity = 0.22 + 0.12 * k;
-      c.dots.material.opacity = 0.55 + 0.3 * k;
+    constellations.forEach((c, i) => {
+      const k = 0.5 + 0.5 * Math.sin(t * 0.32 + c.phase);
+      // у того, на кого навели мышь, линии проступают чуть заметнее
+      c.line.material.opacity = (0.04 + 0.07 * k) * c.dim + (i === hoverFig ? 0.16 : 0);
     });
+    starUniforms.uTime.value = t;
+    starUniforms.uScale.value = renderer.domElement.height * 0.5;
 
     const sIdx = selectedSpot != null ? selectedSpot : hoverSpot;
     if (sIdx != null && SPOTS[sIdx] && !usedSpots().has(sIdx)) {
@@ -1167,6 +1479,7 @@
     renderer.render(scene, camera);
   }
 
+  window.__altarDebug = { scene, camera, renderer, constellations, starMat };
   load();
   setInterval(() => { if (!document.hidden) load(); }, 45000);
   addEventListener('focus', load);

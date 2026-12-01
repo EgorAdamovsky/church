@@ -125,6 +125,16 @@ body::after {
   opacity: 0; transition: opacity .18s;
 }
 #tip.show { opacity: 1; }
+
+#skyName {
+  position: fixed; z-index: 5; pointer-events: none;
+  padding: 5px 11px; background: rgba(7,10,20,.74);
+  border: 1px solid rgba(158,182,222,.26);
+  font-size: 11px; letter-spacing: .22em; text-transform: uppercase;
+  color: #c7d6ee; white-space: nowrap;
+  transform: translateY(-50%); opacity: 0; transition: opacity .16s;
+}
+#skyName.show { opacity: 1; }
 #who {
   display: block; margin-bottom: 5px; font-size: 12px; letter-spacing: .12em;
   text-transform: uppercase; color: #ffb26a;
