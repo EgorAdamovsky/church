@@ -10,9 +10,9 @@
   const MAX_DAYS = 30;
   const DAY_COST = 3;
   const ZONES = [
-    { name: 'сердце', cost: 90 },
-    { name: 'огонь', cost: 35 },
-    { name: 'камень', cost: 0 }
+    { name: 'ядро', cost: 90 },
+    { name: 'шина', cost: 35 },
+    { name: 'периферия', cost: 0 }
   ];
 
   const $ = id => document.getElementById(id);
@@ -61,7 +61,7 @@
   scene.fog = new THREE.FogExp2(0x070810, 0.019);
 
   const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 420);
-  let theta = 0.78, phi = 1.0, radius = innerWidth < 760 ? 21 : 17;
+  let theta = 0.78, phi = 1.28, radius = innerWidth < 760 ? 23 : 18;
 
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -119,12 +119,15 @@
   const constellations = [];
   (function constellationSky() {
     const d = 148;
+    // знаки утерянных языков: <> {} </> && -> [] 101
     const shapes = [
-      { az: -0.5, el: 0.75, p: [[-0.11,-0.03],[-0.04,0.04],[0.03,0.01],[0.10,0.06],[0.05,-0.06]] },
-      { az: 1.9, el: 0.92, p: [[-0.09,0.02],[-0.01,0.06],[0.08,0.01],[0.02,-0.05],[-0.06,-0.03]] },
-      { az: 3.3, el: 0.63, p: [[-0.10,0.04],[-0.02,-0.01],[0.06,0.03],[0.11,-0.04]] },
-      { az: 4.8, el: 1.02, p: [[-0.07,-0.03],[0,0.05],[0.08,-0.02],[0.01,-0.07]] },
-      { az: 0.7, el: 0.42, p: [[-0.12,0],[-0.04,0.05],[0.04,0.02],[0.12,-0.04]] }
+      { az: 2.95, el: 0.06, p: [[-0.06,-0.04],[-0.06,0.04],[0.06,0.04],[0.06,-0.04]] },
+      { az: 3.25, el: 0.10, p: [[-0.09,-0.03],[-0.05,0.03],[0,0],[0.05,0.03],[0.09,-0.03]] },
+      { az: 3.55, el: 0.07, p: [[-0.05,-0.04],[-0.09,0],[-0.05,0.04],[0.05,0.04],[0.09,0],[0.05,-0.04]] },
+      { az: 3.85, el: 0.11, p: [[-0.08,0.04],[-0.02,0.04],[-0.05,-0.04],[0.01,-0.04],[0.08,0.04]] },
+      { az: 4.15, el: 0.08, p: [[-0.08,0],[-0.03,0.04],[0.02,0],[0.07,0.04]] },
+      { az: 4.45, el: 0.12, p: [[-0.09,0],[-0.02,0],[0.03,0.035],[0.09,0],[0.03,-0.035],[-0.02,0]] },
+      { az: 4.75, el: 0.09, p: [[-0.08,0.04],[-0.02,-0.04],[0.04,0.04],[0.08,-0.04]] }
     ];
     const point = (az, el) => {
       const r = Math.cos(el) * d;
@@ -139,13 +142,13 @@
       const lg = new THREE.BufferGeometry();
       lg.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
       const line = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({
-        color: 0x8cabcd, transparent: true, opacity: 0.1,
-        depthWrite: false, fog: false
+        color: 0xa8c9ef, transparent: true, opacity: 0.3,
+        depthWrite: false, fog: false, blending: THREE.AdditiveBlending
       }));
       const pg = new THREE.BufferGeometry().setFromPoints(pts);
       const dots = new THREE.Points(pg, new THREE.PointsMaterial({
-        color: 0xc3d6ef, size: 1.7, transparent: true, opacity: 0.26,
-        depthWrite: false, fog: false
+        color: 0xe2ecff, size: 3.0, transparent: true, opacity: 0.85,
+        depthWrite: false, fog: false, blending: THREE.AdditiveBlending
       }));
       scene.add(line, dots);
       constellations.push({ line, dots, phase: k * 1.7 });
@@ -204,24 +207,24 @@
   }
 
   const rockMat = new THREE.MeshStandardMaterial({
-    color: 0x2b2723, roughness: 0.98, metalness: 0.02, flatShading: true
+    color: 0x2b2723, roughness: 0.98, metalness: 0.02
   });
   const capMat = new THREE.MeshStandardMaterial({
-    color: 0x3a332c, roughness: 0.96, metalness: 0.02, flatShading: true,
+    color: 0x3a332c, roughness: 0.96, metalness: 0.02,
     vertexColors: true
   });
 
   // ---------- выемки ----------
-  const DIP = 0.095;
-  const DIP_R = 0.6;
+  const DIP = 0.034;
+  const DIP_R = 0.56;
 
   const SPOTS = [];
   (function spots() {
     const rr = A.mulberry32(777);
     const rings = [
-      { r: 1.04, n: 3, a0: 0.85, zone: 0, s: 1.02 },
-      { r: 2.4, n: 4, a0: 0.15, zone: 1, s: 1.12 },
-      { r: 3.85, n: 5, a0: 0.6, zone: 2, s: 1.2 }
+      { r: 0.95, n: 4, a0: 0.4, zone: 0, s: 1.0 },
+      { r: 2.25, n: 6, a0: 0.2, zone: 1, s: 1.08 },
+      { r: 3.85, n: 10, a0: 0.5, zone: 2, s: 1.15 }
     ];
     rings.forEach(ring => {
       for (let i = 0; i < ring.n; i++) {
@@ -249,15 +252,17 @@
     }
     return y;
   }
+  function surfaceY(x, z) { return topY(x, z) + socketDip(x, z); }
 
   const altar = new THREE.Group();
   scene.add(altar);
 
+  // частоты только целые — шов на ang=0/2π совпадает, прямой линии на камне нет
   function rimShift(x, y, z) {
     const ang = Math.atan2(z, x);
-    return Math.sin(ang * 2.7 + 1.2) * 0.055
-         + Math.sin(ang * 5.3 + 0.4) * 0.03
-         + A.noise3(x * 0.5, y, z * 0.5) * 0.045;
+    return Math.sin(ang * 3 + 1.2) * 0.02
+         + Math.sin(ang * 7 + 0.4) * 0.01
+         + A.noise3(x * 0.35, y, z * 0.35) * 0.012;
   }
   function edgeXZ(ang) {
     const x = Math.cos(ang) * 5.5, z = Math.sin(ang) * 5.5;
@@ -266,7 +271,7 @@
   }
 
   (function body() {
-    const geo = new THREE.CylinderGeometry(5.5, 6.25, 2.78, 96, 9, true);
+    const geo = new THREE.CylinderGeometry(5.5, 6.25, 2.78, 128, 4, true);
     const p = geo.attributes.position;
     for (let i = 0; i < p.count; i++) {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
@@ -275,7 +280,6 @@
       p.setX(i, nx);
       p.setZ(i, nz);
       if (y > 1.3) p.setY(i, 1.60 + topY(nx, nz));
-      else if (y < 1.2) p.setY(i, y + A.noise3(x * 0.7, y * 0.9, z * 0.7) * 0.16);
     }
     geo.computeVertexNormals();
     const m = new THREE.Mesh(geo, rockMat);
@@ -284,54 +288,55 @@
   })();
 
   (function cap() {
-    const geo = new THREE.RingGeometry(0.001, 1, 96, 32);
+    const geo = new THREE.RingGeometry(0.001, 1, 128, 32);
     geo.rotateX(-Math.PI / 2);
     const p = geo.attributes.position;
     const col = new Float32Array(p.count * 3);
+    const nor = new Float32Array(p.count * 3);
     for (let i = 0; i < p.count; i++) {
       const t = Math.hypot(p.getX(i), p.getZ(i));
       const ang = Math.atan2(p.getZ(i), p.getX(i));
-      const e = edgeXZ(ang);
-      const x = e.x * t, z = e.z * t;
+      const edge = edgeXZ(ang);
+      const x = edge.x * t, z = edge.z * t;
       p.setX(i, x);
       p.setZ(i, z);
       const dip = -socketDip(x, z);
-      p.setY(i, topY(x, z) - dip);
+      p.setY(i, surfaceY(x, z));
       const n = A.noise3(x * 0.9, 2.2, z * 0.9) * 0.5 + A.noise3(x * 3.1, 5.5, z * 3.1) * 0.3;
-      const shade = Math.max(0.14, 1 - (dip / DIP) * 1.2);
-      const v = Math.max(0.55, Math.min(1.18, 0.88 + n * 0.28)) * shade;
+      const shade = Math.max(0.8, 1 - (dip / DIP) * 0.24);
+      const zone = Math.hypot(x, z) < 1.45 ? 1.07 : (Math.hypot(x, z) < 3.05 ? 0.99 : 0.91);
+      const v = Math.max(0.55, Math.min(1.18, 0.88 + n * 0.28)) * shade * zone;
       col[i * 3] = v * 1.02;
       col[i * 3 + 1] = v;
       col[i * 3 + 2] = v * 0.95;
+      const h = 0.07;
+      const nx = -(surfaceY(x + h, z) - surfaceY(x - h, z)) / (2 * h);
+      const nz = -(surfaceY(x, z + h) - surfaceY(x, z - h)) / (2 * h);
+      const ln = Math.hypot(nx, 1, nz);
+      nor[i * 3] = nx / ln;
+      nor[i * 3 + 1] = 1 / ln;
+      nor[i * 3 + 2] = nz / ln;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
-    geo.computeVertexNormals();
-    const m = new THREE.Mesh(geo, capMat);
-    altar.add(m);
-  })();
+    geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+    altar.add(new THREE.Mesh(geo, capMat));
 
-  // глыбы у основания
-  (function skirt() {
-    const rr = A.mulberry32(4242);
-    for (let i = 0; i < 16; i++) {
-      const a = (i / 16) * Math.PI * 2 + rr() * 0.3;
-      const r = 5.6 + rr() * 1.2;
-      const g = new THREE.IcosahedronGeometry(1, 0);
-      const p = g.attributes.position;
-      for (let j = 0; j < p.count; j++) {
-        p.setXYZ(j,
-          p.getX(j) * (0.8 + rr() * 0.5),
-          p.getY(j) * (0.8 + rr() * 0.5),
-          p.getZ(j) * (0.8 + rr() * 0.5));
+    // границы зон выцарапаны на самом камне, а не только в форме
+    [1.45, 3.05].forEach(rad => {
+      const pts = [];
+      for (let i = 0; i <= 160; i++) {
+        const a = (i / 160) * Math.PI * 2;
+        const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+        pts.push(new THREE.Vector3(x, surfaceY(x, z) + 0.018, z));
       }
-      g.computeVertexNormals();
-      const m = new THREE.Mesh(g, rockMat);
-      const s = 0.7 + rr() * 0.9;
-      m.scale.set(s, s * 0.55, s);
-      m.position.set(Math.cos(a) * r, -2.25 + rr() * 0.3, Math.sin(a) * r);
-      m.rotation.set(rr() * 3, rr() * 3, rr() * 3);
-      altar.add(m);
-    }
+      const line = new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pts),
+        new THREE.LineBasicMaterial({
+          color: 0x8a6842, transparent: true, opacity: 0.34, depthWrite: false
+        })
+      );
+      altar.add(line);
+    });
   })();
 
   // ---------- выемки ----------
@@ -434,50 +439,162 @@
     }
   })();
 
-  // останки технической цивилизации: плиты с мерцающими дорожками
+  // останки технической цивилизации: плиты, обломки плат и мерцающие дорожки
   (function ruins() {
     const rr = A.mulberry32(6271);
     const stone = new THREE.MeshStandardMaterial({
-      color: 0x191814, roughness: 1, metalness: 0.04, flatShading: true
+      color: 0x1b1a16, roughness: 1, metalness: 0.04, flatShading: true
     });
     const trace = new THREE.MeshBasicMaterial({
-      color: 0x5aa6a2, transparent: true, opacity: 0.24, depthWrite: false
+      color: 0x62b9b2, transparent: true, opacity: 0.34, depthWrite: false
     });
     const warm = new THREE.MeshBasicMaterial({
-      color: 0xb0743c, transparent: true, opacity: 0.2, depthWrite: false
+      color: 0xc48342, transparent: true, opacity: 0.3, depthWrite: false
     });
     const box = new THREE.BoxGeometry(1, 1, 1);
-    for (let i = 0; i < 22; i++) {
-      const a = (i / 22) * Math.PI * 2 + (rr() - 0.5) * 0.22;
-      const rad = 9 + rr() * 9;
-      const h = 1.6 + rr() * 3.2;
-      const w = 0.8 + rr() * 1.3;
+    for (let i = 0; i < 34; i++) {
+      const a = (i / 34) * Math.PI * 2 + (rr() - 0.5) * 0.26;
+      const rad = 7.5 + rr() * 11;
+      const h = 1.2 + rr() * 3.8;
+      const w = 0.7 + rr() * 1.5;
       const group = new THREE.Group();
-      group.position.set(Math.cos(a) * rad, -1.9 + h * 0.42, Math.sin(a) * rad);
-      group.rotation.set((rr() - 0.5) * 0.3, Math.PI / 2 - a, (rr() - 0.5) * 0.35);
+      group.position.set(Math.cos(a) * rad, -1.9 + h * 0.38, Math.sin(a) * rad);
+      group.rotation.set((rr() - 0.5) * 0.32, Math.PI / 2 - a, (rr() - 0.5) * 0.34);
       const slab = new THREE.Mesh(box, stone);
-      slab.scale.set(w, h, 0.24 + rr() * 0.3);
+      slab.scale.set(w, h, 0.22 + rr() * 0.34);
       group.add(slab);
       for (let j = 0; j < 2; j++) {
         const line = new THREE.Mesh(box, j ? warm : trace);
-        line.scale.set(0.025, h * (0.22 + rr() * 0.34), 0.015);
-        line.position.set((j ? 0.22 : -0.2) * w, (rr() - 0.5) * h * 0.3, slab.scale.z / 2 + 0.012);
+        line.scale.set(0.03, h * (0.24 + rr() * 0.38), 0.018);
+        line.position.set((j ? 0.23 : -0.21) * w, (rr() - 0.5) * h * 0.28, slab.scale.z / 2 + 0.015);
         group.add(line);
+      }
+      if (i % 3 === 0) {
+        const spark = new THREE.Sprite(new THREE.SpriteMaterial({
+          map: A.tex.glow, color: i % 2 ? 0xffa85c : 0x5ec7bf,
+          transparent: true, opacity: 0.28, depthWrite: false,
+          blending: THREE.AdditiveBlending
+        }));
+        spark.position.set(0, h * 0.36, slab.scale.z / 2 + 0.08);
+        spark.scale.set(2.2, 2.2, 1);
+        group.add(spark);
       }
       scene.add(group);
     }
+
+    // плоские обломки плат на земле
+    for (let i = 0; i < 56; i++) {
+      const a = rr() * Math.PI * 2, rad = 6.8 + rr() * 24;
+      const m = new THREE.Mesh(box, i % 7 === 0 ? trace : stone);
+      const w = 0.25 + rr() * 1.1;
+      m.scale.set(w, 0.035 + rr() * 0.05, 0.18 + rr() * 0.7);
+      m.position.set(Math.cos(a) * rad, -1.87 + m.scale.y / 2, Math.sin(a) * rad);
+      m.rotation.y = rr() * Math.PI;
+      scene.add(m);
+    }
+
     const rubble = new THREE.MeshStandardMaterial({
       color: 0x141310, roughness: 1, flatShading: true
     });
-    for (let i = 0; i < 46; i++) {
-      const a = rr() * Math.PI * 2, rad = 6.5 + rr() * 17;
+    for (let i = 0; i < 70; i++) {
+      const a = rr() * Math.PI * 2, rad = 6.5 + rr() * 19;
       const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), rubble);
-      const s = 0.15 + rr() * 0.55;
-      m.scale.set(s, s * (0.35 + rr() * 0.4), s);
+      const s = 0.15 + rr() * 0.6;
+      m.scale.set(s, s * (0.32 + rr() * 0.4), s);
       m.position.set(Math.cos(a) * rad, -1.85 + s * 0.2, Math.sin(a) * rad);
       m.rotation.set(rr() * 3, rr() * 3, rr() * 3);
       scene.add(m);
     }
+  })();
+
+  // башни-серверы, шпили, трещины и дорожки старой сети
+  (function relics() {
+    const rr = A.mulberry32(1945);
+    const dark = new THREE.MeshStandardMaterial({
+      color: 0x161714, roughness: 1, metalness: 0.05, flatShading: true
+    });
+    const cyan = new THREE.MeshBasicMaterial({
+      color: 0x63c4bd, transparent: true, opacity: 0.36,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    const amber = new THREE.MeshBasicMaterial({
+      color: 0xd08c42, transparent: true, opacity: 0.36,
+      depthWrite: false, blending: THREE.AdditiveBlending
+    });
+    const box = new THREE.BoxGeometry(1, 1, 1);
+    const groundY = (x, z, r) => -1.87
+      + A.noise3(x * 0.08, 1.7, z * 0.08) * 0.95 * Math.min(1, r / 20) + 0.04;
+
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + (rr() - 0.5) * 0.34;
+      const rad = 12 + rr() * 13;
+      const h = 4 + rr() * 6.5;
+      const g = new THREE.Group();
+      g.position.set(Math.cos(a) * rad, -1.9, Math.sin(a) * rad);
+      g.rotation.y = -a;
+      for (let j = 0; j < 3; j++) {
+        const seg = new THREE.Mesh(box, dark);
+        seg.scale.set(1.5 - j * 0.24, h / 3, 1.15 - j * 0.18);
+        seg.position.y = h / 6 + j * h / 3;
+        seg.rotation.y = (rr() - 0.5) * 0.22;
+        g.add(seg);
+      }
+      for (let j = 0; j < 3; j++) {
+        const slot = new THREE.Mesh(box, j % 2 ? amber : cyan);
+        slot.scale.set(0.75, 0.06, 0.025);
+        slot.position.set(0, h * (0.25 + j * 0.23), 0.62 - j * 0.05);
+        g.add(slot);
+      }
+      scene.add(g);
+    }
+
+    for (let i = 0; i < 16; i++) {
+      const a = rr() * Math.PI * 2, rad = 18 + rr() * 32;
+      const h = 3 + rr() * 7;
+      const s = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.22, h, 5), dark);
+      s.position.set(Math.cos(a) * rad, -1.9 + h / 2, Math.sin(a) * rad);
+      s.rotation.z = (rr() - 0.5) * 0.15;
+      scene.add(s);
+      const tip = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: A.tex.glow, color: i % 3 ? 0x5ec0bb : 0xffa85c,
+        transparent: true, opacity: 0.6, depthWrite: false,
+        blending: THREE.AdditiveBlending
+      }));
+      tip.position.set(s.position.x, -1.9 + h, s.position.z);
+      tip.scale.set(1.8, 1.8, 1);
+      scene.add(tip);
+    }
+
+    const cracks = [], tracks = [];
+    for (let i = 0; i < 52; i++) {
+      const a = rr() * Math.PI * 2;
+      const r0 = 6.4 + rr() * 2, r1 = r0 + 6 + rr() * 14;
+      const bend = (rr() - 0.5) * 0.18;
+      for (let r = r0; r < r1; r += 1.4) {
+        const a1 = a + bend * (r - r0) / r1, a2 = a + bend * (r + 1.3 - r0) / r1;
+        const x1 = Math.cos(a1) * r, z1 = Math.sin(a1) * r;
+        const x2 = Math.cos(a2) * (r + 1.3), z2 = Math.sin(a2) * (r + 1.3);
+        cracks.push(x1, groundY(x1, z1, r), z1, x2, groundY(x2, z2, r + 1.3), z2);
+      }
+    }
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2 + (rr() - 0.5) * 0.18;
+      const bend = (rr() - 0.5) * 0.26;
+      for (let r = 7; r < 20 + rr() * 16; r += 1.6) {
+        const a1 = a + bend * Math.sin(r * 0.18), a2 = a + bend * Math.sin((r + 1.4) * 0.18);
+        const x1 = Math.cos(a1) * r, z1 = Math.sin(a1) * r;
+        const x2 = Math.cos(a2) * (r + 1.4), z2 = Math.sin(a2) * (r + 1.4);
+        tracks.push(x1, groundY(x1, z1, r) + 0.02, z1, x2, groundY(x2, z2, r + 1.4) + 0.02, z2);
+      }
+    }
+    [[cracks, 0x4aa39d, 0.24], [tracks, 0xc88a48, 0.3]].forEach(([arr, color, opacity]) => {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(arr, 3));
+      scene.add(new THREE.LineSegments(geo, new THREE.LineBasicMaterial({
+        color, transparent: true, opacity,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      })));
+    });
   })();
 
   const mists = [];
@@ -541,71 +658,6 @@
   shadowBlob.scale.set(16, 16, 1);
   shadowBlob.position.y = -1.75;
   scene.add(shadowBlob);
-
-  // ---------- предпросмотр ----------
-  const burnInput = $('burn');
-  let previewRender = null;
-
-  function initPreview() {
-    const canvas = $('preview');
-    const pr = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-    pr.setPixelRatio(Math.min(devicePixelRatio, 2));
-    pr.setSize(200, 200, false);
-    pr.outputEncoding = THREE.sRGBEncoding;
-    pr.toneMapping = THREE.ACESFilmicToneMapping;
-    pr.toneMappingExposure = 1.15;
-
-    const ps = new THREE.Scene();
-    const pc = new THREE.PerspectiveCamera(32, 1, 0.05, 20);
-    ps.add(new THREE.AmbientLight(0x5a4d3c, 0.9));
-    const key = new THREE.PointLight(0xffab60, 2.4, 8);
-    key.position.set(1.3, 2.3, 1.9);
-    ps.add(key);
-    const rim = new THREE.DirectionalLight(0x9fb2d6, 0.7);
-    rim.position.set(-2, 1.6, -1.6);
-    ps.add(rim);
-
-    const base = new THREE.Mesh(
-      new THREE.CircleGeometry(1.05, 28),
-      new THREE.MeshStandardMaterial({ color: 0x1a120c, roughness: 1 })
-    );
-    base.rotation.x = -Math.PI / 2;
-    base.position.y = -0.005;
-    ps.add(base);
-
-    const c = A.buildCandle({ id: 'preview-candle' });
-    ps.add(c.group);
-
-    let burn = Number(burnInput.value) / 100;
-    let last = 0;
-    const burnLabel = $('previewLabel');
-    function syncLabel() {
-      burnLabel.textContent = 'прогорела на ' + burnInput.value + '%';
-    }
-    syncLabel();
-
-    function frame(t) {
-      requestAnimationFrame(frame);
-      if (document.hidden) return;
-      if (t - last < 32) return;
-      last = t;
-      const p = Math.max(0.09, 1 - burn);
-      A.candleUpdate(c, p, t / 1000);
-      const d = 2.9 - 0.95 * p;
-      pc.position.set(0.9, 0.6 + 1.25 * p, d);
-      pc.lookAt(0, 0.12 + 0.72 * p, 0);
-      pr.render(ps, pc);
-    }
-    requestAnimationFrame(frame);
-    previewRender = () => {};
-
-    burnInput.addEventListener('input', () => {
-      burn = Number(burnInput.value) / 100;
-      syncLabel();
-      if (A.audio) A.audio.tick(0.03);
-    });
-  }
-  initPreview();
 
   // ---------- свечки ----------
   const candles = new Map();
@@ -780,18 +832,15 @@
   function dayCost(d) { return Math.max(0, d - FREE_DAYS) * DAY_COST; }
   function totalCost() { return spotCost() + dayCost(selectedDays); }
 
-  function maxDays() {
-    const left = getSpirits() - spotCost();
-    return Math.min(MAX_DAYS, Math.max(FREE_DAYS, FREE_DAYS + Math.floor(Math.max(0, left) / DAY_COST)));
-  }
-
   function updateDays() {
-    const mx = maxDays();
-    daysInput.max = String(mx);
-    selectedDays = Math.min(mx, Math.max(MIN_DAYS, selectedDays));
+    daysInput.max = String(MAX_DAYS);
+    selectedDays = Math.min(MAX_DAYS, Math.max(MIN_DAYS, selectedDays));
     daysInput.value = String(selectedDays);
     daysLabel.textContent = selectedDays + ' ' + dayWord(selectedDays);
-    costLabel.textContent = totalCost() + ' духов';
+    const cost = totalCost(), lack = cost - getSpirits();
+    costLabel.textContent = lack > 0
+      ? cost + ' духов · не хватает ' + lack
+      : cost + ' духов';
   }
 
   function updatePlace() {
@@ -802,8 +851,8 @@
     zoneBtns.forEach(b => b.classList.toggle('on', Number(b.dataset.zone) === zone));
     if (selectedSpot != null) {
       const s = SPOTS[selectedSpot];
-      marker.position.set(s.x, s.y + 0.095, s.z);
-      markerGlow.position.set(s.x, s.y + 0.30, s.z);
+      marker.position.set(s.x, s.y + 0.034, s.z);
+      markerGlow.position.set(s.x, s.y + 0.24, s.z);
     }
     updateDays();
   }
@@ -1033,7 +1082,7 @@
       radius * Math.cos(phi) + 0.7,
       radius * Math.sin(phi) * Math.cos(theta)
     );
-    camera.lookAt(0, 1.0, 0);
+    camera.lookAt(0, 1.25, 0);
 
     updateCandles(t, dt);
 
@@ -1069,15 +1118,15 @@
     moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
     constellations.forEach(c => {
       const k = 0.72 + 0.28 * Math.sin(t * 0.32 + c.phase);
-      c.line.material.opacity = 0.07 + 0.04 * k;
-      c.dots.material.opacity = 0.19 + 0.1 * k;
+      c.line.material.opacity = 0.22 + 0.12 * k;
+      c.dots.material.opacity = 0.55 + 0.3 * k;
     });
 
     const sIdx = selectedSpot != null ? selectedSpot : hoverSpot;
     if (sIdx != null && SPOTS[sIdx] && !usedSpots().has(sIdx)) {
       const s = SPOTS[sIdx];
-      marker.position.set(s.x, s.y + 0.095, s.z);
-      markerGlow.position.set(s.x, s.y + 0.31, s.z);
+      marker.position.set(s.x, s.y + 0.034, s.z);
+      markerGlow.position.set(s.x, s.y + 0.24, s.z);
       const pulse = 0.5 + 0.5 * Math.sin(t * 3.4);
       marker.material.opacity = selectedSpot != null ? 0.5 : 0.16 + pulse * 0.16;
       markerGlow.material.opacity = selectedSpot != null ? 0.5 : 0.18 + pulse * 0.16;

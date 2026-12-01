@@ -216,15 +216,17 @@
     c.flame.scale.set(flick, flick * (1.02 + 0.1 * melt), flick);
 
     c.drips.forEach(d => {
+      d.visible = melt > 0.12;
+      if (!d.visible) return;
       const a = d.userData.a;
-      const rad = c.R * d.userData.r;
+      const rad = c.R * d.userData.r * (1 + melt * 0.18);
+      const len = Math.min(0.11, 0.03 + 0.075 * melt) * (0.7 + 0.3 * p);
       d.position.set(
         Math.cos(a) * rad,
-        Math.max(0.03, top * 0.55 - d.userData.k * 0.07),
+        Math.max(0.05, top * 0.72 - d.userData.k * len * 0.35),
         Math.sin(a) * rad
       );
-      const len = 0.04 + 0.075 * melt * (1 + d.userData.k * 0.5);
-      d.scale.set(0.036, len, 0.036);
+      d.scale.set(0.028, len, 0.028);
     });
 
     const pr = Math.min(0.42, c.R * (1.5 + 3.6 * melt));

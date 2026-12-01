@@ -21,7 +21,7 @@
 
   function open() {
     overlay.hidden = false;
-    hintEl.textContent = 'бей по бубну, когда вспыхивает счётчик · 4 доли';
+    hintEl.textContent = 'счёт: раз — два — три — четыре. бей, когда вспыхнет бубен';
     startBtn.textContent = 'начать';
     score = 0; combo = 0; running = false; awarded = true;
     floats = []; sparks = [];
@@ -50,7 +50,7 @@
     running = true;
     awarded = false;
     scoredBeat = -2;
-    hintEl.textContent = 'счёт идёт с четвёртого удара · бей в круг';
+    hintEl.textContent = 'бей в такт, когда вспыхнет бубен';
     startBtn.textContent = '…';
     scoreNum.textContent = '0';
     if (A.audio) { A.audio.start(); A.audio.drum(0.3, 1); }
@@ -165,8 +165,6 @@
     g.beginPath(); g.arc(0, 0, 330, 0, 7); g.fill();
     g.restore();
 
-    drawTechBackground(now);
-
     // искры
     const dt = 1 / 60;
     for (let i = sparks.length - 1; i >= 0; i--) {
@@ -208,71 +206,39 @@
     g.globalAlpha = 1;
   }
 
-  function drawTechBackground(now) {
-    g.save();
-    const panel = g.createLinearGradient(0, 120, 0, 400);
-    panel.addColorStop(0, 'rgba(12,26,28,.55)');
-    panel.addColorStop(1, 'rgba(8,12,12,.05)');
-    g.fillStyle = panel;
-    g.fillRect(150, 130, 580, 270);
-    g.strokeStyle = 'rgba(90,178,174,.13)';
-    g.lineWidth = 1;
-    for (let x = 170; x < 730; x += 28) {
-      g.beginPath(); g.moveTo(x, 140); g.lineTo(x, 390); g.stroke();
-    }
-    for (let y = 150; y < 390; y += 26) {
-      g.beginPath(); g.moveTo(155, y); g.lineTo(725, y); g.stroke();
-    }
-    g.fillStyle = 'rgba(150,220,214,.09)';
-    g.font = '12px Consolas, monospace';
-    for (let i = 0; i < 9; i++) {
-      const x = 175 + (i * 67) % 520;
-      const y = 165 + ((i * 41 + now * 0.012) % 200);
-      g.fillText(i % 2 ? '01' : '10', x, y);
-    }
-    // обломки старой техники по бокам
-    g.fillStyle = 'rgba(14,20,20,.9)';
-    g.fillRect(48, 300, 64, 180);
-    g.fillRect(768, 270, 72, 210);
-    g.strokeStyle = 'rgba(96,168,160,.16)';
-    g.strokeRect(55, 315, 48, 150);
-    g.strokeRect(776, 285, 56, 170);
-    g.restore();
-  }
-
   function drawBeatMeter(now) {
     if (!running) return;
     const t = now - startT;
     const bt = t / BEAT;
+    const names = ['раз', 'два', 'три', 'четыре'];
     g.save();
     g.textAlign = 'center';
     if (t < 0) {
-      g.fillStyle = 'rgba(255,214,160,.9)';
-      g.font = '700 44px Consolas, monospace';
-      g.fillText(String(Math.max(1, Math.ceil(-bt))), 440, 112);
-      g.font = '600 14px Consolas, monospace';
-      g.fillText('готовься', 440, 140);
+      g.fillStyle = 'rgba(255,214,160,.92)';
+      g.font = '700 52px Consolas, monospace';
+      g.fillText(String(Math.max(1, Math.ceil(-bt))), 440, 96);
+      g.font = '600 15px Consolas, monospace';
+      g.fillText('готовься', 440, 126);
     } else if (bt < BEATS) {
-      const idx = Math.floor(bt), frac = bt - idx;
-      const names = ['раз', 'два', 'три', 'четыре'];
+      const idx = Math.floor(bt);
+      const frac = bt - idx;
+      g.font = '600 12px Consolas, monospace';
+      g.fillStyle = 'rgba(220,196,160,.62)';
+      g.fillText('счёт', 440, 34);
       for (let i = 0; i < 4; i++) {
         const active = i === idx % 4;
-        g.beginPath();
-        g.arc(380 + i * 40, 50, active ? 15 - frac * 5 : 8, 0, 7);
         g.fillStyle = active
-          ? 'rgba(255,196,104,' + (0.95 - frac * 0.45) + ')'
-          : 'rgba(160,130,96,.32)';
-        g.fill();
-        g.fillStyle = 'rgba(245,222,185,.65)';
-        g.font = '600 11px Consolas, monospace';
-        g.fillText(names[i], 380 + i * 40, 80);
+          ? 'rgba(255,205,132,' + (0.95 - frac * 0.35) + ')'
+          : 'rgba(180,150,110,.34)';
+        g.font = (active ? '700 24px ' : '600 18px ') + 'Consolas, monospace';
+        g.fillText(names[i], 320 + i * 80, 70);
       }
       const off = Math.abs(bt - Math.round(bt));
-      if (off < 0.16 && Math.round(bt) < BEATS) {
-        g.globalAlpha = 0.45 + 0.55 * (1 - off / 0.16);
-        g.fillStyle = '#ffdca4';
-        g.font = '700 32px Consolas, monospace';
-        g.fillText('БЕЙ', 440, 180);
+      if (off < 0.15 && Math.round(bt) < BEATS) {
+        g.globalAlpha = 0.5 + 0.5 * (1 - off / 0.15);
+        g.fillStyle = '#ffe0a8';
+        g.font = '700 28px Consolas, monospace';
+        g.fillText('БЕЙ', 440, 172);
         g.globalAlpha = 1;
       }
     }
@@ -322,28 +288,22 @@
     g.lineWidth = 5;
     g.stroke();
 
-    // дорожки старой платы на плаще
-    g.strokeStyle = 'rgba(92,196,190,' + (0.28 + pulse * 0.3) + ')';
-    g.lineWidth = 2;
-    [-40, -14, 16, 42].forEach((x, i) => {
+    // один знак утерянной техники на груди — без мусора вокруг
+    g.strokeStyle = 'rgba(92,196,190,' + (0.14 + pulse * 0.18) + ')';
+    g.lineWidth = 1.5;
+    [-20, 20].forEach((x, i) => {
       g.beginPath();
-      g.moveTo(x, -180);
-      g.lineTo(x + (i % 2 ? 8 : -8), -128);
-      g.lineTo(x, -82);
-      g.lineTo(x + (i % 2 ? 14 : -14), -48);
+      g.moveTo(x, -120);
+      g.lineTo(x + (i ? 7 : -7), -98);
+      g.lineTo(x, -76);
       g.stroke();
     });
-    g.fillStyle = 'rgba(255,186,96,' + (0.4 + pulse * 0.5) + ')';
-    for (let i = 0; i < 5; i++) {
-      g.beginPath(); g.arc(-40 + i * 20, -180 + (i % 2) * 34, 2.3, 0, 7); g.fill();
-    }
     g.fillStyle = '#171a18';
-    g.fillRect(-19, -150, 38, 38);
-    g.strokeStyle = 'rgba(180,214,200,.35)';
-    g.lineWidth = 1.5;
-    g.strokeRect(-19, -150, 38, 38);
-    g.fillStyle = 'rgba(255,164,70,' + (0.45 + pulse * 0.5) + ')';
-    g.fillRect(-7, -138, 14, 14);
+    g.beginPath(); g.arc(0, -104, 11, 0, 7); g.fill();
+    g.strokeStyle = 'rgba(180,214,200,.3)';
+    g.stroke();
+    g.fillStyle = 'rgba(255,164,70,' + (0.35 + pulse * 0.45) + ')';
+    g.beginPath(); g.arc(0, -104, 4, 0, 7); g.fill();
 
     // меховая отделка
     g.strokeStyle = 'rgba(158,116,70,.55)';
@@ -479,13 +439,6 @@
     g.beginPath(); g.moveTo(-34, -20); g.lineTo(-26, -34); g.stroke();
     g.beginPath(); g.moveTo(34, -20); g.lineTo(26, -34); g.stroke();
 
-    // след вживлённого интерфейса на маске
-    g.strokeStyle = 'rgba(72,168,164,' + (0.25 + pulse * 0.45) + ')';
-    g.lineWidth = 1.5;
-    g.beginPath(); g.moveTo(-32, 12); g.lineTo(-24, 20); g.lineTo(-30, 31); g.stroke();
-    g.beginPath(); g.moveTo(31, 12); g.lineTo(23, 21); g.lineTo(29, 30); g.stroke();
-    g.fillStyle = 'rgba(255,190,100,' + (0.5 + pulse * 0.4) + ')';
-    g.beginPath(); g.arc(0, 40, 2.6, 0, 7); g.fill();
     g.restore();
 
     // флейта у пояса

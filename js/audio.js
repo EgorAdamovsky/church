@@ -38,7 +38,7 @@
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 0.6;
     windGain = ctx.createGain();
-    windGain.gain.value = 0.12;
+    windGain.gain.value = 0.075;
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.07;
     const lg = ctx.createGain(); lg.gain.value = 0.05;
@@ -70,6 +70,7 @@
     src.start();
   }
 
+  // кожаный бубен: низкий корпус + шлепок по коже, без электронного писка
   function drum(vol, low) {
     if (!ctx || !enabled) return;
     vol = vol == null ? 0.3 : vol;
@@ -78,66 +79,106 @@
     const o = ctx.createOscillator();
     const g = ctx.createGain();
     o.type = 'sine';
-    o.frequency.setValueAtTime(118 * low, t);
-    o.frequency.exponentialRampToValueAtTime(41 * low, t + 0.24);
-    env(g, vol, 0.006, 0.3, t);
+    o.frequency.setValueAtTime(92 * low, t);
+    o.frequency.exponentialRampToValueAtTime(38 * low, t + 0.5);
+    env(g, vol, 0.01, 0.58, t);
     o.connect(g).connect(bus);
-    o.start(t); o.stop(t + 0.4);
-    noiseBurst(0.055, 900 * low, vol * 0.22);
+    o.start(t); o.stop(t + 0.72);
+
+    const slap = ctx.createOscillator(), sg = ctx.createGain();
+    slap.type = 'sine';
+    slap.frequency.setValueAtTime(210 * low, t);
+    slap.frequency.exponentialRampToValueAtTime(90 * low, t + 0.08);
+    env(sg, vol * 0.35, 0.004, 0.1, t);
+    slap.connect(sg).connect(bus);
+    slap.start(t); slap.stop(t + 0.16);
+    noiseBurst(0.12, 420 * low, vol * 0.26);
   }
 
+  // трещотка из нескольких сухих семян, а не белый шум одним куском
   function rattle(vol) {
-    noiseBurst(0.07, 3400, vol == null ? 0.09 : vol, 'highpass');
+    if (!ctx || !enabled) return;
+    vol = vol == null ? 0.08 : vol;
+    const n = 3 + ((Math.random() * 3) | 0);
+    for (let i = 0; i < n; i++) {
+      const t = ctx.currentTime + i * (0.012 + Math.random() * 0.018);
+      const len = 0.012 + Math.random() * 0.016;
+      const buf = ctx.createBuffer(1, Math.max(2, Math.floor(ctx.sampleRate * len)), ctx.sampleRate);
+      const d = buf.getChannelData(0);
+      for (let j = 0; j < d.length; j++) d[j] = (Math.random() * 2 - 1) * (1 - j / d.length);
+      const src = ctx.createBufferSource(); src.buffer = buf;
+      const f = ctx.createBiquadFilter();
+      f.type = 'bandpass'; f.frequency.value = 1300 + Math.random() * 1600; f.Q.value = 1.2;
+      const g = ctx.createGain(); g.gain.value = vol / n * 1.8;
+      src.connect(f).connect(g).connect(bus);
+      src.start(t);
+    }
   }
 
+  // короткий сухой щелчок по дереву вместо интерфейсного «бипа»
   function tick(vol) {
     if (!ctx || !enabled) return;
+    vol = vol == null ? 0.05 : vol;
     const t = ctx.currentTime;
+    noiseBurst(0.022, 900, vol * 0.7, 'bandpass');
     const o = ctx.createOscillator(), g = ctx.createGain();
-    o.type = 'triangle';
-    o.frequency.setValueAtTime(880, t);
-    o.frequency.exponentialRampToValueAtTime(520, t + 0.07);
-    env(g, vol == null ? 0.09 : vol, 0.004, 0.09, t);
+    o.type = 'sine';
+    o.frequency.setValueAtTime(210, t);
+    o.frequency.exponentialRampToValueAtTime(110, t + 0.045);
+    env(g, vol * 0.4, 0.002, 0.055, t);
     o.connect(g).connect(bus);
-    o.start(t); o.stop(t + 0.12);
+    o.start(t); o.stop(t + 0.08);
   }
 
+  // костяная флейта: синус + дыхание, медленный атака и живое вибрато
   function flute(freq, dur, vol) {
     if (!ctx || !enabled) return;
-    dur = dur || 1.1; vol = vol == null ? 0.08 : vol;
+    dur = dur || 1.4; vol = vol == null ? 0.06 : vol;
     const t = ctx.currentTime;
-    const o = ctx.createOscillator(); o.type = 'triangle'; o.frequency.value = freq;
-    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2.005;
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = freq;
+    const o2 = ctx.createOscillator(); o2.type = 'sine'; o2.frequency.value = freq * 2.002;
+    const o2g = ctx.createGain(); o2g.gain.value = 0.16;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass'; lp.frequency.value = 1900; lp.Q.value = 0.7;
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(vol, t + 0.12);
+    g.gain.exponentialRampToValueAtTime(vol, t + 0.22);
+    g.gain.setValueAtTime(vol, t + Math.max(0.24, dur - 0.35));
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    const bp = ctx.createBiquadFilter();
-    bp.type = 'bandpass'; bp.frequency.value = freq * 1.8; bp.Q.value = 1.4;
-    const lfo = ctx.createOscillator(); lfo.frequency.value = 4.8;
-    const lg = ctx.createGain(); lg.gain.value = freq * 0.007;
+    const lfo = ctx.createOscillator(); lfo.frequency.value = 4.6;
+    const lg = ctx.createGain(); lg.gain.value = freq * 0.006;
     lfo.connect(lg).connect(o.frequency);
-    o.connect(bp); o2.connect(bp); bp.connect(g).connect(bus);
-    o.start(t); o2.start(t); lfo.start(t);
-    o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05);
+    o.connect(lp); o2.connect(o2g).connect(lp); lp.connect(g).connect(bus);
+    const n = Math.floor(ctx.sampleRate * dur);
+    const buf = ctx.createBuffer(1, n, ctx.sampleRate);
+    const nd = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) nd[i] = (Math.random() * 2 - 1) * 0.5;
+    const breath = ctx.createBufferSource(); breath.buffer = buf;
+    const bf = ctx.createBiquadFilter(); bf.type = 'bandpass'; bf.frequency.value = freq * 2.2; bf.Q.value = 0.8;
+    const bg = ctx.createGain(); bg.gain.value = vol * 0.12;
+    breath.connect(bf).connect(bg).connect(bus);
+    o.start(t); o2.start(t); lfo.start(t); breath.start(t);
+    o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05); breath.stop(t + dur + 0.05);
   }
 
-  const PENTA = [174.6, 196, 220, 261.6, 293.7, 329.6, 392, 440];
+  const PENTA = [174.6, 196, 220, 261.6, 293.7];
 
   function startLoop() {
     if (loopTimer || !ctx) return;
     beat = 0;
     loopTimer = setInterval(() => {
       if (!ctx || !enabled || document.hidden || loopPaused) return;
-      if (beat % 4 === 0) drum(0.16, 1);
-      if (beat % 8 === 2) drum(0.08, 1.6);
-      if (beat % 8 === 6) drum(0.07, 2.3);
-      if (beat % 2 === 0 && Math.random() < 0.55) rattle(0.045);
-      if (beat % 32 === 13 || beat % 32 === 25) {
-        flute(PENTA[(Math.random() * PENTA.length) | 0], 1.5, 0.07);
+      const b = beat % 16;
+      if (b === 0 || b === 8) drum(0.14, 1);
+      else if (b === 4 || b === 12) drum(0.07, 1.5);
+      else if (b === 6 || b === 14) drum(0.05, 2);
+      if (b % 2 === 1) rattle(0.018);
+      if (b === 6 || b === 14) rattle(0.038);
+      if (b === 0 && Math.random() < 0.7) {
+        flute(PENTA[(Math.random() * PENTA.length) | 0], 1.7, 0.035);
       }
-      beat = (beat + 1) % 64;
-    }, 620);
+      beat++;
+    }, 700);
   }
 
   function start() {
