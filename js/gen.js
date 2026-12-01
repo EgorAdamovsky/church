@@ -1,0 +1,236 @@
+(function () {
+  const A = window.ALTAR = window.ALTAR || {};
+
+  A.clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  A.rand = (a, b) => a + Math.random() * (b - a);
+
+  A.hash = function (s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return h >>> 0;
+  };
+
+  A.mulberry32 = function (a) {
+    return function () {
+      a |= 0; a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  };
+
+  A.noise3 = function (x, y, z) {
+    return Math.sin(x * 1.7 + y * 2.3) * Math.cos(z * 1.9 + x * 0.7) * 0.5
+         + Math.sin(y * 3.1 + z * 2.7) * 0.3
+         + Math.cos(x * 4.3 - z * 3.1) * 0.2;
+  };
+
+  A.radialTexture = function (stops, size) {
+    size = size || 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const x = c.getContext('2d');
+    const g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2);
+    stops.forEach(s => g.addColorStop(s[0], s[1]));
+    x.fillStyle = g;
+    x.fillRect(0, 0, size, size);
+    return new THREE.CanvasTexture(c);
+  };
+
+  A.tex = {
+    glow: A.radialTexture([[0, 'rgba(255,236,190,1)'], [0.2, 'rgba(255,166,80,.72)'], [1, 'rgba(255,110,30,0)']]),
+    ember: A.radialTexture([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,190,120,.55)'], [1, 'rgba(255,140,60,0)']]),
+    mist: A.radialTexture([[0, 'rgba(150,168,190,.5)'], [0.5, 'rgba(110,128,150,.18)'], [1, 'rgba(80,95,115,0)']])
+  };
+
+  // воск: костяной, медовый, сальный, охра, зелёный, сизый
+  A.WAX = [
+    0xf3e7c9, 0xe9d6a6, 0xddc088, 0xcda86c, 0xc29354, 0xb87a4e,
+    0xa75f43, 0x9a5f5f, 0x8d6d7a, 0x9a9364, 0x7f8a68, 0x8c99a2,
+    0xd9c9ab, 0xe6cfa0, 0xbfa072
+  ];
+
+  // Собирает свечку: своя высота, толщина, кривизна, цвет.
+  A.buildCandle = function (note) {
+    const seed = A.hash(String(note && note.id != null ? note.id : 'preview'));
+    const rr = A.mulberry32(seed);
+
+    const H = 0.9 + rr() * 0.62;
+    const R = 0.145 + rr() * 0.075;
+
+    const baseCol = new THREE.Color(A.WAX[(seed >>> 7) % A.WAX.length]);
+    baseCol.offsetHSL((rr() - 0.5) * 0.035, (rr() - 0.5) * 0.09, (rr() - 0.5) * 0.05);
+
+    const wob1 = rr() * 6.28, wob2 = rr() * 6.28;
+    const wob = 0.018 + rr() * 0.05;
+    const taper = 0.8 + rr() * 0.2;
+    const lean = (rr() - 0.5) * 0.5;
+    const leanA = rr() * 6.28;
+
+    const pts = [];
+    const N = 18;
+    for (let i = 0; i <= N; i++) {
+      const t = i / N;
+      let rad = R * (1 + 0.05 * Math.sin(t * Math.PI));
+      rad *= 1 + wob * Math.sin(t * 6.1 + wob1) + wob * 0.5 * Math.sin(t * 11.3 + wob2);
+      rad *= 1 - (1 - taper) * t;
+      pts.push(new THREE.Vector2(Math.max(0.05, rad), t * H));
+    }
+    const rTop = Math.max(0.05, pts[pts.length - 1].x);
+
+    // закрытая, чуть вдавленная вершина — свечка не полая
+    pts.push(new THREE.Vector2(rTop * 0.78, H - 0.018));
+    pts.push(new THREE.Vector2(rTop * 0.42, H - 0.04));
+    pts.push(new THREE.Vector2(rTop * 0.13, H - 0.052));
+    pts.push(new THREE.Vector2(0.006, H - 0.055));
+
+    const geo = new THREE.LatheGeometry(pts, 26);
+
+    // лёгкая эллиптичность и кособокость
+    const sx = 0.9 + rr() * 0.2;
+    const sz = 0.9 + rr() * 0.2;
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setX(i, pos.getX(i) * sx);
+      pos.setZ(i, pos.getZ(i) * sz);
+    }
+
+    const base = Float32Array.from(pos.array);
+    const count = pos.count;
+    const ang = new Float32Array(count);
+    const hh = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      ang[i] = Math.atan2(base[i * 3 + 2], base[i * 3]);
+      hh[i] = base[i * 3 + 1] / H;
+    }
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: baseCol, roughness: 0.7, metalness: 0.02,
+      emissive: baseCol, emissiveIntensity: 0.035
+    });
+
+    const group = new THREE.Group();
+    const body = new THREE.Mesh(geo, mat);
+    group.add(body);
+
+    const puddleMat = new THREE.MeshStandardMaterial({
+      color: baseCol.clone().multiplyScalar(0.82),
+      roughness: 0.85, metalness: 0.02
+    });
+    const puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 22), puddleMat);
+    puddle.rotation.x = -Math.PI / 2;
+    puddle.position.y = 0.008;
+    group.add(puddle);
+
+    const dripMat = new THREE.MeshStandardMaterial({
+      color: baseCol.clone().multiplyScalar(0.94),
+      roughness: 0.72, metalness: 0.02
+    });
+    const dripGeo = new THREE.SphereGeometry(1, 8, 6);
+    const drips = [];
+    for (let k = 0; k < 3; k++) {
+      const d = new THREE.Mesh(dripGeo, dripMat);
+      d.userData.a = rr() * 6.28;
+      d.userData.k = k;
+      d.userData.r = 0.86 + rr() * 0.24;
+      group.add(d);
+      drips.push(d);
+    }
+
+    const wick = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.011, 0.011, 0.095, 6),
+      new THREE.MeshBasicMaterial({ color: 0x140f0a })
+    );
+    group.add(wick);
+
+    const flame = new THREE.Group();
+    const outer = new THREE.Mesh(
+      new THREE.ConeGeometry(0.072, 0.235, 10),
+      new THREE.MeshBasicMaterial({ color: 0xff9838, transparent: true, opacity: 0.9, depthWrite: false })
+    );
+    outer.position.y = 0.055;
+    flame.add(outer);
+    const inner = new THREE.Mesh(
+      new THREE.ConeGeometry(0.032, 0.13, 8),
+      new THREE.MeshBasicMaterial({ color: 0xfff2c4, transparent: true, opacity: 0.95, depthWrite: false })
+    );
+    inner.position.y = 0.012;
+    flame.add(inner);
+    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: A.tex.glow, color: 0xffa24a, transparent: true, opacity: 0.4,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    glow.scale.set(1.2, 1.2, 1);
+    glow.position.y = 0.03;
+    flame.add(glow);
+    group.add(flame);
+
+    return {
+      group, body, geo, base, ang, hh, H, R, mat, color: baseCol,
+      puddle, drips, wick, flame, glow, outer, inner,
+      seed, lean, leanA, phase: rr() * 12, melt: -1
+    };
+  };
+
+  // Деформация воска по мере горения
+  function deform(c, melt) {
+    const arr = c.geo.attributes.position.array;
+    const leanX = Math.cos(c.leanA) * c.lean;
+    const leanZ = Math.sin(c.leanA) * c.lean;
+    const seedShift = c.seed % 9;
+    for (let i = 0; i < c.hh.length; i++) {
+      const t = c.hh[i];
+      let k = (t - 0.34) / 0.66;
+      k = k < 0 ? 0 : k > 1 ? 1 : k;
+      const soft = k * k;
+      const a = c.ang[i];
+      const bulge = 1 + melt * soft * (0.38 + 0.26 * Math.sin(a * 3 + seedShift));
+      arr[i * 3] = c.base[i * 3] * bulge + melt * soft * 0.42 * leanX;
+      arr[i * 3 + 1] = c.base[i * 3 + 1] * (1 - 0.2 * melt * soft);
+      arr[i * 3 + 2] = c.base[i * 3 + 2] * bulge + melt * soft * 0.42 * leanZ;
+    }
+    c.geo.attributes.position.needsUpdate = true;
+    c.geo.computeVertexNormals();
+    c.melt = melt;
+  }
+
+  // p — остаток жизни 0..1, t — время для мерцания
+  A.candleUpdate = function (c, p, t) {
+    p = A.clamp(p, 0.05, 1);
+    const melt = 1 - p;
+
+    c.body.scale.y = p;
+
+    if (c.melt < 0 || Math.abs(melt - c.melt) > 0.006) deform(c, melt);
+
+    const top = c.H * p * (1 - 0.17 * melt);
+    const flick = 0.92
+      + Math.sin(t * 9 + c.phase) * 0.055
+      + Math.sin(t * 17 + c.phase * 2.1) * 0.03;
+
+    c.wick.position.y = top - 0.006;
+    c.flame.position.y = top + 0.072;
+    c.flame.scale.set(flick, flick * (1.02 + 0.1 * melt), flick);
+
+    c.drips.forEach(d => {
+      const a = d.userData.a;
+      const rad = c.R * d.userData.r;
+      d.position.set(
+        Math.cos(a) * rad,
+        Math.max(0.03, top * 0.55 - d.userData.k * 0.07),
+        Math.sin(a) * rad
+      );
+      const len = 0.04 + 0.075 * melt * (1 + d.userData.k * 0.5);
+      d.scale.set(0.036, len, 0.036);
+    });
+
+    const pr = Math.min(0.42, c.R * (1.5 + 3.6 * melt));
+    c.puddle.scale.set(pr, pr * 0.85, 1);
+
+    c.glow.material.opacity = (0.08 + 0.3 * p) * flick;
+    c.mat.emissiveIntensity = 0.03 + 0.03 * p;
+  };
+})();

@@ -4,643 +4,75 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Алтарь</title>
-<style>
-  html, body { margin: 0; height: 100%; overflow: hidden; background: #05060a; }
-  body { font-family: Consolas, "Cascadia Code", Menlo, monospace; color: #f2ead9; }
-  body::after {
-    content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 1;
-    background: radial-gradient(circle at 50% 58%, transparent 30%, rgba(0,0,0,.78) 100%);
-  }
-  #scene { position: fixed; inset: 0; }
-  #scene canvas { display: block; }
-  #title {
-    position: fixed; top: 30px; left: 36px; margin: 0; z-index: 2;
-    font-size: 12px; font-weight: 400; letter-spacing: .42em;
-    color: rgba(242,234,217,.3); pointer-events: none; user-select: none;
-  }
-  #form {
-    position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); z-index: 3;
-    display: flex; align-items: center; gap: 14px; width: min(600px, calc(100% - 44px));
-  }
-  #name {
-    width: 92px; flex: none; padding: 12px 0; border: 0;
-    border-bottom: 1px solid rgba(242,234,217,.12); background: transparent;
-    color: rgba(242,234,217,.7); outline: none; font: inherit; font-size: 14px;
-  }
-  #note {
-    flex: 1; min-width: 0; padding: 12px 0; border: 0;
-    border-bottom: 1px solid rgba(242,234,217,.22); background: transparent;
-    color: #f2ead9; outline: none; font: inherit; font-size: 15px;
-    letter-spacing: .02em;
-  }
-  #name::placeholder, #note::placeholder { color: rgba(242,234,217,.24); }
-  #name:focus, #note:focus { border-bottom-color: rgba(255,168,90,.65); }
-  #send {
-    border: 0; background: transparent; color: #ffb25a; font: inherit; font-size: 22px;
-    cursor: pointer; padding: 4px 8px; line-height: 1; opacity: .8;
-  }
-  #send:hover { opacity: 1; }
-  #tip {
-    position: fixed; z-index: 4; max-width: 290px; padding: 11px 15px 12px;
-    background: rgba(8,9,13,.88); backdrop-filter: blur(10px);
-    border-left: 1px solid rgba(255,178,90,.7); color: #f2ead9;
-    transform: translate(-50%, -100%); pointer-events: none;
-    opacity: 0; transition: opacity .2s ease;
-  }
-  #tip.show { opacity: 1; }
-  #who {
-    display: block; margin-bottom: 5px; font-size: 10px; letter-spacing: .2em;
-    text-transform: uppercase; color: rgba(255,178,90,.8);
-  }
-  #what { display: block; font-size: 14px; line-height: 1.5; white-space: pre-wrap; word-break: break-word; }
-</style>
+<link rel="stylesheet" href="css/style.css?v=6" />
 </head>
 <body>
 <div id="scene"></div>
 <h1 id="title">АЛТАРЬ</h1>
+<button id="sound" type="button" aria-label="Звук" title="звук">♪</button>
 <div id="tip"><span id="who"></span><span id="what"></span></div>
-<form id="form" autocomplete="off">
-  <input id="name" maxlength="20" placeholder="имя" aria-label="Имя" />
-  <input id="note" maxlength="280" placeholder="записка…" aria-label="Записка" />
-  <button id="send" type="submit" aria-label="Поставить свечку">↑</button>
-</form>
 
-<script src="vendor/three.min.js"></script>
-<script>
-(function () {
-  // Firebase Realtime Database: только адрес базы. Ни ключей, ни SQL, ни таблиц.
-  const DB = 'https://church-7e680-default-rtdb.europe-west1.firebasedatabase.app';
-  const TTL = 7 * 86400000;
+<button id="startForm" type="button">
+  <span>вырезать записку</span>
+  <span class="count">духи · <b id="spiritCount">0</b></span>
+</button>
 
-  const mount = document.getElementById('scene');
-  const tip = document.getElementById('tip');
-  const tipWho = document.getElementById('who');
-  const tipWhat = document.getElementById('what');
-  const nameInput = document.getElementById('name');
-  const noteInput = document.getElementById('note');
-  const form = document.getElementById('form');
+<div id="formModal" hidden>
+  <form id="panel" class="leather" autocomplete="off">
+    <button id="closeForm" type="button" aria-label="Закрыть">×</button>
+    <div id="panelTitle">вырезать записку</div>
 
-  const rand = (a, b) => a + Math.random() * (b - a);
-  function hash(s) {
-    let h = 2166136261;
-    for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
-    return h >>> 0;
-  }
-  function mulberry32(a) {
-    return function () {
-      a |= 0; a = (a + 0x6D2B79F5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-  }
-  function noise3(x, y, z) {
-    return Math.sin(x * 1.7 + y * 2.3) * Math.cos(z * 1.9 + x * 0.7) * 0.5
-         + Math.sin(y * 3.1 + z * 2.7) * 0.3
-         + Math.cos(x * 4.3 - z * 3.1) * 0.2;
-  }
+    <div id="formRow">
+      <div id="previewWrap">
+        <canvas id="preview" width="200" height="200"></canvas>
+        <input id="burn" type="range" min="0" max="100" value="70" aria-label="Прогорела" />
+        <span id="previewLabel">прогорела на 70%</span>
+      </div>
 
-  // --- сцена ---
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x05060a);
-  scene.fog = new THREE.FogExp2(0x05060a, 0.026);
+      <div id="fields">
+        <label>имя<input id="name" maxlength="20" placeholder="как зовут" /></label>
+        <label>записка<textarea id="note" maxlength="280" rows="4" placeholder="до 280 знаков"></textarea></label>
+        <label>место под свечку</label>
+        <div id="zones">
+          <button type="button" data-zone="2">край · 0</button>
+          <button type="button" data-zone="1">огонь · 35</button>
+          <button type="button" data-zone="0">сердце · 90</button>
+        </div>
+        <div class="line">
+          <span>выбрано</span><b id="placeName">любое</b>
+        </div>
+        <label class="rangeLabel">горит <b id="daysLabel">7 дней</b></label>
+        <input id="days" type="range" min="3" max="30" step="1" value="7" />
+        <div class="line"><span>цена</span><b id="costLabel">0 духов</b></div>
+      </div>
+    </div>
 
-  const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 120);
-  let theta = 0.7, phi = 1.0, radius = innerWidth < innerHeight ? 21 : 16;
+    <div id="formActions">
+      <button id="dance" type="button">танец с бубном · заработать духов</button>
+      <button id="send" type="submit">поставить свечку</button>
+    </div>
+  </form>
+</div>
 
-  const renderer = new THREE.WebGLRenderer({ antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-  renderer.setSize(innerWidth, innerHeight);
-  renderer.outputEncoding = THREE.sRGBEncoding;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.05;
-  mount.appendChild(renderer.domElement);
+<div id="flash"></div>
 
-  scene.add(new THREE.AmbientLight(0x39404b, 0.42));
-  const moon = new THREE.DirectionalLight(0x93a6c4, 0.48);
-  moon.position.set(-8, 13, -7);
-  scene.add(moon);
-  const fireCore = new THREE.PointLight(0xff8a3c, 0.38, 20);
-  fireCore.position.set(0, 2.1, 0);
-  scene.add(fireCore);
+<div id="game" hidden>
+  <div id="gameCard" class="leather">
+    <button id="gClose" type="button" aria-label="Закрыть">×</button>
+    <div id="gTitle">танец с бубном</div>
+    <canvas id="shaman" width="880" height="540"></canvas>
+    <div id="gRow">
+      <div id="gScore">духи · <b>0</b></div>
+      <div id="gHint">бей по бубну, когда вспыхивает счётчик</div>
+      <button id="gStart" type="button">начать</button>
+    </div>
+  </div>
+</div>
 
-  // --- текстуры свечения ---
-  function radial(stops) {
-    const c = document.createElement('canvas'); c.width = c.height = 128;
-    const x = c.getContext('2d');
-    const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
-    stops.forEach(s => g.addColorStop(s[0], s[1]));
-    x.fillStyle = g; x.fillRect(0, 0, 128, 128);
-    return new THREE.CanvasTexture(c);
-  }
-  const glowTex = radial([[0, 'rgba(255,235,180,1)'], [0.18, 'rgba(255,160,70,.7)'], [1, 'rgba(255,110,30,0)']]);
-  const emberTex = radial([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,190,120,.55)'], [1, 'rgba(255,140,60,0)']]);
-
-  // --- первобытный камень ---
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x26221f, roughness: 0.97, metalness: 0.03, flatShading: true });
-  const slabMat = new THREE.MeshStandardMaterial({ color: 0x2f2a24, roughness: 0.93, metalness: 0.04, flatShading: true });
-
-  function roughGeo(geo, amount, seed) {
-    const p = geo.attributes.position;
-    const v = new THREE.Vector3();
-    for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      const n = noise3(v.x * 1.1 + seed, v.y * 1.3 + seed, v.z * 1.1) * amount
-              + noise3(v.x * 3.7, v.y * 3.1, v.z * 3.7 + seed) * amount * 0.3;
-      const l = Math.hypot(v.x, v.z) || 1;
-      v.x += (v.x / l) * n;
-      v.z += (v.z / l) * n;
-      p.setXYZ(i, v.x, v.y, v.z);
-    }
-    geo.computeVertexNormals();
-    return geo;
-  }
-
-  const boulder = new THREE.Mesh(roughGeo(new THREE.IcosahedronGeometry(6.9, 2), 0.6, 3.1), rockMat);
-  boulder.scale.set(1, 0.42, 0.94);
-  boulder.position.y = -3.1;
-  scene.add(boulder);
-
-  const slab = new THREE.Mesh(new THREE.CylinderGeometry(5.55, 5.95, 0.62, 11, 1), slabMat);
-  slab.position.y = -0.31;
-  scene.add(slab);
-
-  for (let i = 0; i < 10; i++) {
-    const s = new THREE.Mesh(roughGeo(new THREE.IcosahedronGeometry(1, 0), 0.4, i * 7.7), rockMat);
-    const a = rand(0, Math.PI * 2), r = rand(6.9, 10);
-    s.position.set(Math.cos(a) * r, rand(-2.2, -0.9), Math.sin(a) * r);
-    s.scale.setScalar(rand(0.4, 1.15));
-    s.rotation.set(rand(0, 3), rand(0, 3), rand(0, 3));
-    scene.add(s);
-  }
-
-  const underGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-    map: glowTex, color: 0xff9448, transparent: true, opacity: 0.085,
-    blending: THREE.AdditiveBlending, depthWrite: false
-  }));
-  underGlow.scale.set(15, 15, 1);
-  underGlow.position.y = 0.1;
-  scene.add(underGlow);
-
-  // --- тлеющие частицы ---
-  const COUNT = 110;
-  const positions = new Float32Array(COUNT * 3);
-  const speeds = new Float32Array(COUNT);
-  for (let i = 0; i < COUNT; i++) {
-    positions[i * 3] = rand(-6, 6);
-    positions[i * 3 + 1] = rand(0, 9);
-    positions[i * 3 + 2] = rand(-6, 6);
-    speeds[i] = rand(0.005, 0.018);
-  }
-  const emberGeo = new THREE.BufferGeometry();
-  emberGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  scene.add(new THREE.Points(emberGeo, new THREE.PointsMaterial({
-    size: 0.09, map: emberTex, color: 0xffb266, transparent: true, opacity: 0.45,
-    blending: THREE.AdditiveBlending, depthWrite: false
-  })));
-
-  // --- выемки в камне ---
-  const SPOTS = [];
-  [{ r: 1.45, n: 6, a0: 0.35 }, { r: 2.75, n: 11, a0: 1.05 }, { r: 4.15, n: 15, a0: 0.6 }]
-    .forEach(ring => {
-      for (let i = 0; i < ring.n; i++) {
-        const a = ring.a0 + i * Math.PI * 2 / ring.n;
-        SPOTS.push({ x: Math.cos(a) * ring.r, z: Math.sin(a) * ring.r });
-      }
-    });
-
-  function socketTexture(seed) {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d');
-    const rnd = mulberry32(seed);
-    const grd = g.createRadialGradient(64, 64, 5, 64, 64, 62);
-    grd.addColorStop(0, 'rgba(0,0,0,.96)');
-    grd.addColorStop(0.58, 'rgba(5,4,3,.93)');
-    grd.addColorStop(0.73, 'rgba(38,32,26,.92)');
-    grd.addColorStop(0.85, 'rgba(98,88,74,.45)');
-    grd.addColorStop(1, 'rgba(0,0,0,0)');
-    g.fillStyle = grd;
-    g.fillRect(0, 0, 128, 128);
-    g.globalCompositeOperation = 'destination-out';
-    for (let i = 0; i < 10; i++) {
-      const a = rnd() * Math.PI * 2, r = 50 + rnd() * 14;
-      g.beginPath();
-      g.arc(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 7 + rnd() * 11, 0, 7);
-      g.fill();
-    }
-    return new THREE.CanvasTexture(c);
-  }
-
-  const socketTex = [socketTexture(11), socketTexture(29), socketTexture(47)];
-  const socketGeo = new THREE.PlaneGeometry(1.18, 1.18);
-  const socketMeshes = [];
-  SPOTS.forEach((s, i) => {
-    const m = new THREE.Mesh(socketGeo, new THREE.MeshBasicMaterial({
-      map: socketTex[i % 3], transparent: true, depthWrite: false, opacity: 0.95
-    }));
-    m.rotation.x = -Math.PI / 2;
-    m.position.set(s.x, 0.004, s.z);
-    m.userData.spot = i;
-    scene.add(m);
-    socketMeshes.push(m);
-  });
-
-  const hl = new THREE.Mesh(
-    new THREE.RingGeometry(0.46, 0.62, 26),
-    new THREE.MeshBasicMaterial({
-      color: 0xffa757, transparent: true, opacity: 0, depthWrite: false,
-      blending: THREE.AdditiveBlending, side: THREE.DoubleSide
-    })
-  );
-  hl.rotation.x = -Math.PI / 2;
-  hl.position.y = 0.02;
-  scene.add(hl);
-
-  // --- свечки ---
-  const wickGeo = new THREE.CylinderGeometry(0.011, 0.011, 0.1, 6);
-  const wickMat = new THREE.MeshBasicMaterial({ color: 0x120e0a });
-  const flameGeo = new THREE.ConeGeometry(0.075, 0.22, 10);
-  const coreGeo = new THREE.ConeGeometry(0.035, 0.13, 8);
-  const dripGeo = new THREE.SphereGeometry(1, 8, 6);
-  const puddleGeo = new THREE.CircleGeometry(1, 20);
-  const candleColors = [
-    0xf1e3c8, 0xe6d2a8, 0xd7b98d, 0xc6a06c, 0xb86a52, 0xa8586a,
-    0x7d8a5f, 0x5f7f8c, 0xd6c069, 0xdfa274, 0x9d86ad, 0xc9c2b4
-  ];
-  const candles = new Map();
-
-  const pct = note => Math.max(0, Math.min(1, 1 - (Date.now() - Number(note.createdAt)) / TTL));
-
-  function makeCandle(note, spot) {
-    const seed = hash(String(note.id));
-    const rr = mulberry32(seed);
-    const H = 0.95 + rr() * 0.55;
-    const R = 0.145 + rr() * 0.07;
-    const color = candleColors[(seed >>> 5) % candleColors.length];
-    const wob1 = rr() * 6.28, wob2 = rr() * 6.28;
-    const wob = 0.035 + rr() * 0.085;
-    const topTaper = 0.84 + rr() * 0.16;
-    const lean = (rr() - 0.5) * 0.36;
-    const leanA = rr() * 6.28;
-
-    const pts = [];
-    const N = 12;
-    for (let i = 0; i <= N; i++) {
-      const t = i / N;
-      let rad = R * (1 + 0.05 * Math.sin(t * Math.PI));
-      rad *= 1 + wob * Math.sin(t * 7.3 + wob1) + wob * 0.55 * Math.sin(t * 13.7 + wob2);
-      rad *= 1 - (1 - topTaper) * t;
-      pts.push(new THREE.Vector2(Math.max(0.035, rad), t * H));
-    }
-    const geo = new THREE.LatheGeometry(pts, 22);
-    const base = Float32Array.from(geo.attributes.position.array);
-    const count = geo.attributes.position.count;
-    const ang = new Float32Array(count);
-    const hh = new Float32Array(count);
-    for (let i = 0; i < count; i++) {
-      ang[i] = Math.atan2(base[i * 3 + 2], base[i * 3]);
-      hh[i] = base[i * 3 + 1] / H;
-    }
-
-    const mat = new THREE.MeshStandardMaterial({
-      color, roughness: 0.72, metalness: 0.02, emissive: color, emissiveIntensity: 0.05
-    });
-
-    const g = new THREE.Group();
-    if (spot >= 0 && SPOTS[spot]) g.position.set(SPOTS[spot].x, 0.02, SPOTS[spot].z);
-    else {
-      const a = rr() * 6.28;
-      g.position.set(Math.cos(a) * 5.05, 0.02, Math.sin(a) * 5.05);
-    }
-    g.rotation.y = rr() * 6.28;
-
-    const body = new THREE.Mesh(geo, mat);
-    body.userData.id = note.id;
-    g.add(body);
-
-    const puddle = new THREE.Mesh(puddleGeo, new THREE.MeshStandardMaterial({
-      color, roughness: 0.86, metalness: 0.02
-    }));
-    puddle.rotation.x = -Math.PI / 2;
-    puddle.position.y = 0.012;
-    g.add(puddle);
-
-    const drips = [];
-    for (let k = 0; k < 2; k++) {
-      const d = new THREE.Mesh(dripGeo, mat);
-      d.userData.a = rr() * 6.28;
-      d.userData.k = k;
-      g.add(d);
-      drips.push(d);
-    }
-
-    const wick = new THREE.Mesh(wickGeo, wickMat);
-    g.add(wick);
-
-    const flame = new THREE.Group();
-    flame.add(new THREE.Mesh(flameGeo, new THREE.MeshBasicMaterial({
-      color: 0xff9a3c, transparent: true, opacity: 0.85, depthWrite: false
-    })));
-    const inner = new THREE.Mesh(coreGeo, new THREE.MeshBasicMaterial({
-      color: 0xfff0b8, transparent: true, opacity: 0.95, depthWrite: false
-    }));
-    inner.position.y = -0.02;
-    flame.add(inner);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: glowTex, color: 0xffa24a, transparent: true, opacity: 0.4,
-      blending: THREE.AdditiveBlending, depthWrite: false
-    }));
-    glow.scale.set(1.25, 1.25, 1);
-    flame.add(glow);
-    g.add(flame);
-
-    scene.add(g);
-
-    const c = {
-      note, spot, group: g, body, geo, base, ang, hh, H, R,
-      puddle, drips, wick, flame, glow, light: null,
-      lean, leanA, seed, phase: rr() * 12, melt: -1, fade: 1
-    };
-    body.userData.id = note.id;
-    return c;
-  }
-
-  // деформация воска: верх оплывает и заваливается, низ остаётся
-  function deform(c, melt) {
-    const arr = c.geo.attributes.position.array;
-    const leanX = Math.cos(c.leanA) * c.lean;
-    const leanZ = Math.sin(c.leanA) * c.lean;
-    for (let i = 0; i < c.hh.length; i++) {
-      const t = c.hh[i];
-      const k = Math.max(0, (t - 0.42) / 0.58);
-      const soft = k * k;
-      const a = c.ang[i];
-      const bulge = 1 + melt * soft * (0.5 + 0.4 * Math.sin(a * 3 + c.seed % 7));
-      const x = c.base[i * 3] * bulge + melt * soft * 0.55 * leanX;
-      const z = c.base[i * 3 + 2] * bulge + melt * soft * 0.55 * leanZ;
-      const y = c.base[i * 3 + 1] * (1 - 0.42 * melt * soft * soft);
-      arr[i * 3] = x;
-      arr[i * 3 + 1] = y;
-      arr[i * 3 + 2] = z;
-    }
-    c.geo.attributes.position.needsUpdate = true;
-    c.geo.computeVertexNormals();
-    c.melt = melt;
-  }
-
-  function assignLights() {
-    let i = 0;
-    candles.forEach(c => {
-      if (i < 9 && !c.light) {
-        c.light = new THREE.PointLight(0xffa04a, 0.45, 3.8);
-        c.group.add(c.light);
-      }
-      i++;
-    });
-  }
-
-  function updateCandle(c, t, dt) {
-    const p = pct(c.note);
-    const vis = Math.max(0.06, p);
-    c.body.scale.y = vis;
-    const top = c.H * vis;
-    const melt = 1 - p;
-
-    if (Math.abs(melt - c.melt) > 0.004) deform(c, melt);
-
-    c.wick.position.y = top - 0.02;
-    c.flame.position.y = top + 0.09;
-
-    c.drips.forEach(d => {
-      const a = d.userData.a;
-      d.position.set(Math.cos(a) * c.R * 1.08, Math.max(0.05, top - 0.05 - d.userData.k * 0.1), Math.sin(a) * c.R * 1.08);
-      d.scale.set(0.042, (0.05 + 0.09 * melt) * (1 + d.userData.k), 0.042);
-    });
-
-    const pr = c.R * (1.45 + 3.4 * melt);
-    c.puddle.scale.set(pr, pr * 0.86, 1);
-
-    const f = 0.92 + Math.sin(t * 9 + c.phase) * 0.06 + Math.sin(t * 17 + c.phase * 2) * 0.035;
-    c.flame.scale.set(f, f * 1.05, f);
-    c.glow.material.opacity = (0.1 + 0.32 * p) * f;
-    if (c.light) {
-      c.light.position.y = top + 0.15;
-      c.light.intensity = (0.14 + 0.42 * p) * f;
-    }
-
-    if (p <= 0) {
-      c.fade -= dt * 0.8;
-      c.group.scale.setScalar(Math.max(0, c.fade));
-      if (c.fade <= 0) { scene.remove(c.group); candles.delete(c.note.id); }
-    }
-  }
-
-  // --- подсказка ---
-  let activeId = null, pinUntil = 0, hoverSpot = null, selectedSpot = null;
-  function hideTip() { tip.classList.remove('show'); activeId = null; }
-  function showTip(id) {
-    const c = candles.get(id);
-    if (!c) return;
-    activeId = id;
-    tipWho.textContent = c.note.name;
-    tipWhat.textContent = c.note.text;
-    tip.classList.add('show');
-  }
-  function placeTip() {
-    if (!activeId) return;
-    const c = candles.get(activeId);
-    if (!c) return hideTip();
-    const v = new THREE.Vector3();
-    c.group.getWorldPosition(v);
-    v.y += c.H * Math.max(0.06, pct(c.note)) + 0.35;
-    v.project(camera);
-    tip.style.left = ((v.x * 0.5 + 0.5) * innerWidth) + 'px';
-    tip.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px';
-  }
-
-  // --- данные ---
-  function usedSpots() {
-    const s = new Set();
-    candles.forEach(c => { if (c.spot >= 0) s.add(c.spot); });
-    return s;
-  }
-  function firstFreeSpot() {
-    const s = usedSpots();
-    for (let i = 0; i < SPOTS.length; i++) if (!s.has(i)) return i;
-    return -1;
-  }
-
-  async function load() {
-    try {
-      const r = await fetch(DB + '/notes.json', { cache: 'no-store' });
-      if (!r.ok) return;
-      const data = (await r.json()) || {};
-      const cutoff = Date.now() - TTL;
-      const notes = Object.keys(data).map(id => {
-        const n = data[id] || {};
-        return {
-          id,
-          name: (typeof n.name === 'string' && n.name.trim()) || 'аноним',
-          text: n.text,
-          createdAt: Number(n.createdAt),
-          spot: Number.isInteger(n.spot) ? n.spot : -1
-        };
-      }).filter(n => typeof n.text === 'string' && n.text && n.createdAt > cutoff)
-        .sort((a, b) => a.createdAt - b.createdAt);
-
-      const alive = new Set(notes.map(n => n.id));
-      for (const [id, c] of candles) {
-        if (!alive.has(id)) { scene.remove(c.group); candles.delete(id); if (activeId === id) hideTip(); }
-      }
-
-      const used = usedSpots();
-      notes.forEach(n => {
-        const c = candles.get(n.id);
-        if (c) { c.note = n; return; }
-        let spot = (n.spot >= 0 && n.spot < SPOTS.length && !used.has(n.spot)) ? n.spot : -1;
-        if (spot < 0) {
-          for (let i = 0; i < SPOTS.length; i++) if (!used.has(i)) { spot = i; break; }
-        }
-        if (spot >= 0) used.add(spot);
-        candles.set(n.id, makeCandle(n, spot));
-      });
-      assignLights();
-    } catch (_) {}
-  }
-
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    const text = noteInput.value.trim();
-    if (!text) return;
-    const name = nameInput.value.trim().slice(0, 20) || 'аноним';
-    const used = usedSpots();
-    const spot = (selectedSpot != null && !used.has(selectedSpot)) ? selectedSpot : firstFreeSpot();
-    const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
-      .replace(/-/g, '').slice(0, 12);
-    try {
-      const r = await fetch(DB + '/notes/' + id + '.json', {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, text, createdAt: { '.sv': 'timestamp' }, spot })
-      });
-      if (!r.ok) return;
-      noteInput.value = '';
-      noteInput.blur();
-      selectedSpot = null;
-      await load();
-      showTip(id);
-      pinUntil = Date.now() + 6000;
-    } catch (_) {}
-  });
-
-  // --- управление ---
-  const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
-  function pick(e) {
-    ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
-    ray.setFromCamera(ndc, camera);
-    const bodies = [];
-    candles.forEach(c => bodies.push(c.body));
-    const hit = bodies.length ? ray.intersectObjects(bodies, false) : [];
-    if (hit.length) return { kind: 'candle', id: hit[0].object.userData.id };
-    const sh = ray.intersectObjects(socketMeshes, false);
-    if (sh.length) return { kind: 'spot', spot: sh[0].object.userData.spot };
-    return null;
-  }
-
-  let dragging = false, moved = false, lastX = 0, lastY = 0;
-  renderer.domElement.addEventListener('pointerdown', e => {
-    dragging = true; moved = false; lastX = e.clientX; lastY = e.clientY;
-  });
-  addEventListener('pointermove', e => {
-    if (dragging) {
-      const dx = e.clientX - lastX, dy = e.clientY - lastY;
-      if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
-      theta -= dx * 0.005;
-      phi = Math.max(0.28, Math.min(1.36, phi - dy * 0.004));
-      lastX = e.clientX; lastY = e.clientY;
-    } else {
-      const p = pick(e);
-      hoverSpot = p && p.kind === 'spot' ? p.spot : null;
-      if (p && p.kind === 'spot' && usedSpots().has(p.spot)) hoverSpot = null;
-      renderer.domElement.style.cursor = p ? 'pointer' : 'grab';
-      if (p && p.kind === 'candle') showTip(p.id);
-      else if (Date.now() > pinUntil) hideTip();
-    }
-  });
-  addEventListener('pointerup', e => {
-    if (dragging && !moved) {
-      const p = pick(e);
-      if (p && p.kind === 'candle') {
-        showTip(p.id);
-        pinUntil = Date.now() + 6000;
-      } else if (p && p.kind === 'spot') {
-        if (!usedSpots().has(p.spot)) {
-          selectedSpot = p.spot;
-          if (!noteInput.value) noteInput.focus();
-        }
-      } else {
-        selectedSpot = null;
-        hideTip();
-      }
-    }
-    dragging = false;
-  });
-  addEventListener('keydown', e => {
-    if (e.key === 'Escape') { selectedSpot = null; hideTip(); noteInput.blur(); nameInput.blur(); }
-  });
-  renderer.domElement.addEventListener('wheel', e => {
-    radius = Math.max(9, Math.min(34, radius + e.deltaY * 0.012));
-  }, { passive: true });
-
-  addEventListener('resize', () => {
-    camera.aspect = innerWidth / innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(innerWidth, innerHeight);
-  });
-
-  // --- кадр ---
-  const clock = new THREE.Clock();
-  function animate() {
-    requestAnimationFrame(animate);
-    const dt = Math.min(clock.getDelta(), 0.05), t = clock.elapsedTime;
-    if (!dragging) theta += dt * 0.035;
-    camera.position.set(
-      radius * Math.sin(phi) * Math.sin(theta),
-      radius * Math.cos(phi),
-      radius * Math.sin(phi) * Math.cos(theta)
-    );
-    camera.lookAt(0, 0.85, 0);
-
-    candles.forEach(c => updateCandle(c, t, dt));
-
-    const p = emberGeo.attributes.position.array;
-    for (let i = 0; i < COUNT; i++) {
-      p[i * 3 + 1] += speeds[i] * dt * 60;
-      p[i * 3] += Math.sin(t + i) * dt * 0.02;
-      if (p[i * 3 + 1] > 9) { p[i * 3 + 1] = 0; p[i * 3] = rand(-6, 6); p[i * 3 + 2] = rand(-6, 6); }
-    }
-    emberGeo.attributes.position.needsUpdate = true;
-
-    const spot = selectedSpot != null ? selectedSpot : hoverSpot;
-    if (spot != null && SPOTS[spot]) {
-      hl.position.x = SPOTS[spot].x;
-      hl.position.z = SPOTS[spot].z;
-      hl.material.opacity = selectedSpot != null ? 0.55 : 0.22 + 0.16 * Math.sin(t * 4);
-    } else {
-      hl.material.opacity = 0;
-    }
-
-    placeTip();
-    renderer.render(scene, camera);
-  }
-
-  load();
-  setInterval(() => { if (!document.hidden) load(); }, 45000);
-  addEventListener('focus', load);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) load(); });
-  animate();
-})();
-</script>
+<script src="vendor/three.min.js?v=6"></script>
+<script src="js/gen.js?v=6"></script>
+<script src="js/audio.js?v=6"></script>
+<script src="js/game.js?v=6"></script>
+<script src="js/app.js?v=6"></script>
 </body>
 </html>
