@@ -15,6 +15,28 @@
     { name: 'периферия', cost: 0 }
   ];
 
+  // никакой религиозности: ни в именах, ни в текстах, даже из старых записей
+  const BANNED_ANY = [
+    'исус', 'христ', 'грех', 'молитв', 'церков', 'аллах', 'мухаммед',
+    'пророк', 'свят', 'аминь', 'библия', 'коран', 'священник', 'мечет',
+    'синагог', 'религи', 'евхарист', 'причаст', 'богослуж', 'иконостас'
+  ];
+  const BANNED_WORD = ['бог', 'храм', 'икона'];
+  function unclean(...parts) {
+    const v = parts.join(' ').toLowerCase().replace(/ё/g, 'е');
+    if (BANNED_ANY.some(w => v.includes(w))) return true;
+    return BANNED_WORD.some(w => {
+      let i = v.indexOf(w);
+      while (i >= 0) {
+        const before = i ? v[i - 1] : ' ';
+        const after = i + w.length < v.length ? v[i + w.length] : ' ';
+        if (!/[a-zа-я0-9]/i.test(before) && !/[a-zа-я0-9]/i.test(after)) return true;
+        i = v.indexOf(w, i + 1);
+      }
+      return false;
+    });
+  }
+
   const $ = id => document.getElementById(id);
   const mount = $('scene');
   const tip = $('tip');
@@ -772,6 +794,7 @@
           days
         };
       }).filter(n => n.text && isFinite(n.createdAt) && now - n.createdAt < n.days * DAY)
+        .filter(n => !unclean(n.name, n.text))
         .sort((a, b) => a.createdAt - b.createdAt);
 
       const alive = new Set(notes.map(n => n.id));
@@ -894,6 +917,11 @@
       return;
     }
     const name = nameInput.value.trim().slice(0, 20) || 'аноним';
+    if (unclean(name, text)) {
+      flash('тут только записки про код, без религиозных текстов');
+      if (A.audio) A.audio.rattle(0.08);
+      return;
+    }
     const used = usedSpots();
 
     let spot = selectedSpot;
