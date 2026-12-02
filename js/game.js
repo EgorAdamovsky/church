@@ -10,35 +10,37 @@
     const closeBtn = document.getElementById('gClose');
 
     const W = canvas.width, H = canvas.height;
-    const ROUND = 32000;
-
-    // шаман в центре, бубен ходит по кругу вокруг него
     const CX = W / 2, CY = 300;
-    const ORBIT = 158;
-    const DRUM_R = 57;
-    const GUARD = 88;
+    const ROUND = 30000;
+    const DRUM_X = CX - 128, DRUM_Y = CY + 92;
+    const DRUM_R = 54;
+    const CORE = 96;
 
     let raf = 0, running = false, awarded = true;
-    let roundStart = 0, endT = 0, nextSpawn = 0, lastFrame = 0, lastNow = 0;
-    let score = 0, caught = 0, leaks = 0;
-    let drumAngle = -0.55;
-    let targetAngle = -0.55;
-    let strikeT = -9999, leakT = -9999, hitT = -9999;
+    let roundStart = 0, endT = 0, nextSpawn = 0, lastFrame = 0;
+    let score = 0, caught = 0, escaped = 0;
     let spirits = [], sparks = [], floats = [], rings = [];
+    let hitT = -9999, missT = -9999;
+
+    function reset() {
+        score = 0;
+        caught = 0;
+        escaped = 0;
+        spirits = [];
+        sparks = [];
+        floats = [];
+        rings = [];
+        hitT = -9999;
+        missT = -9999;
+        scoreNum.textContent = '0';
+    }
 
     function open() {
         overlay.hidden = false;
         running = false;
         awarded = true;
-        score = 0;
-        caught = 0;
-        leaks = 0;
-        spirits = [];
-        sparks = [];
-        floats = [];
-        rings = [];
-        scoreNum.textContent = '0';
-        hintEl.textContent = 'тяни пальцем вокруг шамана';
+        reset();
+        hintEl.textContent = 'накликай духов за 30 секунд';
         startBtn.textContent = 'начать';
         if (A.audio) A.audio.start();
         if (A.audio) A.audio.gameMode(true);
@@ -67,12 +69,13 @@
         const now = performance.now();
         for (let i = 0; i < n; i++) {
             const a = Math.random() * Math.PI * 2;
+            const sp = 0.9 + Math.random() * 3.6;
             sparks.push({
                 x, y,
-                vx: Math.cos(a) * (0.8 + Math.random() * 3.6),
-                vy: Math.sin(a) * (0.8 + Math.random() * 3.2) - 0.8,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp - 0.8,
                 born: now,
-                life: 320 + Math.random() * 360,
+                life: 320 + Math.random() * 340,
                 tint: tint || '#ffcf8a'
             });
         }
@@ -80,28 +83,15 @@
 
     function startGame() {
         const now = performance.now();
-        score = 0;
-        caught = 0;
-        leaks = 0;
-        spirits = [];
-        sparks = [];
-        floats = [];
-        rings = [];
+        reset();
         roundStart = now;
         endT = now + ROUND;
-        nextSpawn = now + 420;
+        nextSpawn = now + 260;
         lastFrame = 0;
-        lastNow = now;
-        drumAngle = -0.55;
-        targetAngle = -0.55;
-        strikeT = -9999;
-        leakT = -9999;
-        hitT = -9999;
         running = true;
         awarded = false;
-        hintEl.textContent = 'не пускай их к огню';
+        hintEl.textContent = 'кликай по духам';
         startBtn.textContent = '…';
-        scoreNum.textContent = '0';
         if (A.audio) {
             A.audio.start();
             A.audio.drum(0.3, 1);
@@ -111,9 +101,9 @@
 
     function finish() {
         running = false;
-        const bonus = leaks === 0 ? ' · круг цел' : '';
-        hintEl.textContent = 'поймано ' + caught + ' · прорвалось ' + leaks
-            + ' · +' + score + ' духов' + bonus;
+        spirits = [];
+        hintEl.textContent = 'поймано ' + caught + ' · ушло ' + escaped
+            + ' · +' + score + ' очков';
         startBtn.textContent = 'ещё раз';
         if (!awarded) {
             awarded = true;
@@ -123,124 +113,85 @@
     }
 
     function spawn(now) {
-        const elapsed = (now - roundStart) / ROUND;
-        const big = Math.random() < 0.13 + elapsed * 0.08;
+        const t = Math.min(1, (now - roundStart) / ROUND);
+        const big = Math.random() < 0.10 + t * 0.08;
         const ang = Math.random() * Math.PI * 2;
-        const r = big ? 27 : 17 + Math.random() * 6;
-        const sx = CX + Math.cos(ang) * 452;
-        const sy = CY + Math.sin(ang) * 312;
-        const speed = (big ? 0.55 : 0.9 + Math.random() * 0.45) * (62 + elapsed * 40);
+        const rad = 250 + Math.random() * 120;
+        const x = CX + Math.cos(ang) * rad;
+        const y = CY + Math.sin(ang) * rad * 0.72;
+        const speed = (big ? 34 : 46 + Math.random() * 26) * (1 + t * 0.35);
         spirits.push({
-            x: sx, y: sy, r, big,
-            hp: big ? 2 : 1,
-            vx: -Math.cos(ang) * speed,
-            vy: -Math.sin(ang) * speed,
+            x, y,
+            r: big ? 29 : 16 + Math.random() * 5,
+            big,
+            vx: (CX - x) / rad * speed,
+            vy: (CY - y) / (rad * 0.72) * speed * 0.72,
             ph: Math.random() * 6.28,
-            wob: 0.4 + Math.random() * 0.8,
-            born: now,
-            stun: 0
+            wob: 0.5 + Math.random() * 0.9,
+            born: now
         });
-        nextSpawn = now + Math.max(360, 980 - elapsed * 640);
+        nextSpawn = now + Math.max(340, 720 - t * 340);
     }
 
-    function strike() {
-        strikeT = performance.now();
-        if (A.audio) A.audio.drum(0.16, 1.1);
+    function drumBeat(power) {
+        if (A.audio) A.audio.drum(0.16 + power * 0.12, 1 + power * 0.4);
     }
 
-    function setTarget(px, py) {
-        const dx = px - CX, dy = py - CY;
-        if (Math.hypot(dx, dy) < 34) return;
-        targetAngle = Math.atan2(dy, dx);
-    }
-
-    function angleStep(a, b) {
-        let d = (b - a) % (Math.PI * 2);
-        if (d > Math.PI) d -= Math.PI * 2;
-        if (d < -Math.PI) d += Math.PI * 2;
-        return d;
-    }
-
-    function drumPos() {
-        return {x: CX + Math.cos(drumAngle) * ORBIT, y: CY + Math.sin(drumAngle) * ORBIT};
-    }
-
-    function hitsSpirit(s, d) {
-        return Math.hypot(s.x - d.x, s.y - d.y) < DRUM_R + s.r * 0.85;
+    function catchAt(px, py) {
+        let best = -1, bestD = 1e9;
+        for (let i = 0; i < spirits.length; i++) {
+            const s = spirits[i];
+            const d = Math.hypot(s.x - px, s.y - py);
+            if (d < s.r + 20 && d < bestD && d < s.r * 2) {
+                best = i;
+                bestD = d;
+            }
+        }
+        if (best < 0) {
+            missT = performance.now();
+            drumBeat(0);
+            return;
+        }
+        const s = spirits.splice(best, 1)[0];
+        caught++;
+        score += s.big ? 3 : 1;
+        scoreNum.textContent = String(score);
+        addFloat('+' + (s.big ? 3 : 1), s.x, s.y - 12, s.big ? '#ffe9b0' : '#ffd9a0');
+        burst(s.x, s.y, s.big ? 20 : 11);
+        rings.push({x: s.x, y: s.y, born: performance.now(), big: s.big});
+        hitT = performance.now();
+        if (A.audio) {
+            A.audio.drum(s.big ? 0.32 : 0.24, s.big ? 1.55 : 1.25);
+            if (s.big) A.audio.rattle(0.07);
+        }
+        if (caught % 5 === 0) hintEl.textContent = 'поймано ' + caught;
     }
 
     function loop(now) {
         raf = requestAnimationFrame(loop);
         const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
         lastFrame = now;
-        lastNow = now;
         const step = dt / 1000;
 
         if (running) {
             if (now >= endT) {
                 finish();
             } else {
-                // бубен догоняет палец и не может телепортироваться
-                const diff = angleStep(drumAngle, targetAngle);
-                const maxStep = 5.4 * step;
-                drumAngle += Math.max(-maxStep, Math.min(maxStep, diff));
-                if (!spirits.length || now >= nextSpawn) spawn(now);
-
-                const d = drumPos();
+                if (now >= nextSpawn) spawn(now);
                 for (let i = spirits.length - 1; i >= 0; i--) {
                     const s = spirits[i];
-                    if (s.stun > 0) {
-                        s.stun -= step;
-                        s.x += s.vx * dt * 1.9;
-                        s.y += s.vy * dt * 1.9;
-                        continue;
-                    }
                     const ang = Math.atan2(s.y - CY, s.x - CX);
-                    s.x += (s.vx + Math.cos(ang + 1.57) * s.wob * 22) * step;
-                    s.y += (s.vy + Math.sin(ang + 1.57) * s.wob * 22) * step;
-
-                    if (hitsSpirit(s, d)) {
-                        s.hp--;
-                        if (s.hp <= 0) {
-                            spirits.splice(i, 1);
-                            caught++;
-                            score += s.big ? 3 : 1;
-                            scoreNum.textContent = String(score);
-                            addFloat('+' + (s.big ? 3 : 1), s.x, s.y - 10, s.big ? '#ffe9b0' : '#ffd9a0');
-                            burst(d.x, d.y, s.big ? 22 : 12);
-                            rings.push({x: d.x, y: d.y, born: now, big: s.big});
-                            if (A.audio) {
-                                A.audio.drum(s.big ? 0.34 : 0.26, s.big ? 1.6 : 1.25);
-                                if (s.big) A.audio.rattle(0.07);
-                            }
-                            hitT = now;
-                            if (caught % 5 === 0) hintEl.textContent = 'духи идут · ' + caught;
-                        } else {
-                            // крупный дух отскакивает и возвращается
-                            s.stun = 0.3;
-                            const a = Math.atan2(s.y - CY, s.x - CX);
-                            s.vx = Math.cos(a) * 74;
-                            s.vy = Math.sin(a) * 74;
-                            burst(d.x, d.y, 10, '#ffb98a');
-                            if (A.audio) A.audio.drum(0.2, 1.4);
-                            hitT = now;
-                        }
-                        continue;
-                    }
-
-                    if (Math.hypot(s.x - CX, s.y - CY) < GUARD) {
+                    s.x += (s.vx + Math.cos(ang + 1.57) * s.wob * 16) * step;
+                    s.y += (s.vy + Math.sin(ang + 1.57) * s.wob * 16) * step;
+                    if (Math.hypot(s.x - CX, s.y - CY) < CORE) {
                         spirits.splice(i, 1);
-                        leaks++;
-                        leakT = now;
-                        burst(s.x, s.y, 16, '#7fb7c8');
-                        addFloat('прорвался', s.x, s.y - 12, '#8fb8c4');
-                        if (A.audio) A.audio.drum(0.2, 0.62);
+                        escaped++;
+                        missT = now;
+                        addFloat('ушёл', s.x, s.y - 10, '#8fb8c4');
+                        if (A.audio) A.audio.drum(0.16, 0.7);
                     }
                 }
             }
-        } else {
-            drumAngle += step * 0.18;
-            targetAngle = drumAngle;
         }
 
         draw(now);
@@ -249,9 +200,9 @@
     function draw(now) {
         g.clearRect(0, 0, W, H);
 
-        const glow = g.createRadialGradient(CX, CY + 40, 40, CX, CY + 40, 470);
-        glow.addColorStop(0, 'rgba(255,148,62,.16)');
-        glow.addColorStop(0.55, 'rgba(198,104,44,.05)');
+        const glow = g.createRadialGradient(CX, CY + 50, 40, CX, CY + 50, 470);
+        glow.addColorStop(0, 'rgba(255,148,62,.17)');
+        glow.addColorStop(0.55, 'rgba(198,104,44,.06)');
         glow.addColorStop(1, 'rgba(0,0,0,0)');
         g.fillStyle = glow;
         g.fillRect(0, 0, W, H);
@@ -268,19 +219,14 @@
         g.fill();
         g.restore();
 
-        drawOrbit(now);
         drawSpirits(now);
 
         const pulse = Math.max(0, 1 - (now - hitT) / 260);
-        const jolt = Math.max(0, 1 - (now - leakT) / 420);
-        const shake = jolt * jolt * 7;
+        const miss = Math.max(0, 1 - (now - missT) / 420);
         g.save();
-        g.translate(Math.sin(now / 22) * shake, Math.cos(now / 19) * shake);
-
-        const bob = running
-            ? Math.sin(now / 240) * 3 + pulse * 3
-            : Math.sin(now / 700) * 2.4;
-        drawShaman(now, bob, pulse, jolt);
+        g.translate(Math.sin(now / 24) * miss * 5, Math.cos(now / 21) * miss * 5);
+        const bob = running ? Math.sin(now / 240) * 3 + pulse * 2 : Math.sin(now / 700) * 2.4;
+        drawShaman(now, bob, pulse);
         drawDrum(now, pulse);
         g.restore();
 
@@ -306,52 +252,30 @@
 
         for (let i = floats.length - 1; i >= 0; i--) {
             const f = floats[i];
-            const age = (now - f.born) / 1100;
+            const age = (now - f.born) / 1000;
             if (age >= 1) {
                 floats.splice(i, 1);
                 continue;
             }
             g.globalAlpha = 1 - age * age;
             g.fillStyle = f.color;
-            g.font = '600 21px Consolas, monospace';
+            g.font = '600 20px Consolas, monospace';
             g.textAlign = 'center';
-            g.fillText(f.text, f.x, f.y - age * 42);
+            g.fillText(f.text, f.x, f.y - age * 40);
         }
         g.globalAlpha = 1;
 
         if (running) drawHud(now);
     }
 
-    function drawOrbit(now) {
-        g.save();
-        g.setLineDash([4, 12]);
-        g.lineWidth = 1;
-        g.strokeStyle = 'rgba(255,198,130,.12)';
-        g.beginPath();
-        g.arc(CX, CY, ORBIT, 0, 7);
-        g.stroke();
-        g.setLineDash([]);
-
-        // тень бубна на земле — видно, где он сейчас
-        const d = drumPos();
-        g.globalAlpha = 0.35;
-        g.fillStyle = '#000';
-        g.beginPath();
-        g.ellipse(d.x, 474, 30, 7, 0, 0, 7);
-        g.fill();
-        g.restore();
-        void now;
-    }
-
     function drawSpirits(now) {
         for (const s of spirits) {
             const y = s.y + Math.sin(now / 420 + s.ph) * 4;
             const R = s.r;
-            const dim = s.hp < 2 && s.big ? 0.55 : 1;
 
             const grd = g.createRadialGradient(s.x, y, R * 0.2, s.x, y, R * 2.6);
-            grd.addColorStop(0, 'rgba(255,236,190,' + (0.5 * dim) + ')');
-            grd.addColorStop(0.42, 'rgba(255,170,80,' + (0.2 * dim) + ')');
+            grd.addColorStop(0, 'rgba(255,236,190,.55)');
+            grd.addColorStop(0.42, 'rgba(255,170,80,.22)');
             grd.addColorStop(1, 'rgba(255,140,60,0)');
             g.fillStyle = grd;
             g.beginPath();
@@ -360,8 +284,19 @@
 
             g.fillStyle = s.big ? '#ffe6ad' : '#f7c887';
             g.beginPath();
-            g.arc(s.x, y, R * 0.46, 0, 7);
+            g.arc(s.x, y, R * 0.48, 0, 7);
             g.fill();
+
+            // маленькое пламя сверху — дух, а не шарик с хвостом
+            const flame = R * (0.5 + 0.08 * Math.sin(now / 130 + s.ph));
+            g.strokeStyle = s.big ? 'rgba(255,226,160,.9)' : 'rgba(255,210,150,.7)';
+            g.lineWidth = s.big ? 5 : 3.6;
+            g.lineCap = 'round';
+            g.beginPath();
+            g.moveTo(s.x, y - R * 0.3);
+            g.quadraticCurveTo(s.x + Math.sin(now / 180 + s.ph) * R * 0.24, y - R * 0.9,
+                s.x + Math.sin(now / 160 + s.ph) * R * 0.12, y - R * 0.3 - flame);
+            g.stroke();
 
             g.strokeStyle = s.big ? 'rgba(255,206,140,.75)' : 'rgba(255,200,130,.5)';
             g.lineWidth = s.big ? 2.4 : 1.8;
@@ -370,30 +305,20 @@
             g.stroke();
 
             if (s.big) {
-                g.strokeStyle = 'rgba(255,220,150,' + (s.hp > 1 ? 0.42 : 0.2) + ')';
-                g.lineWidth = 1.4;
+                g.strokeStyle = 'rgba(255,220,150,.3)';
+                g.lineWidth = 1.3;
                 g.beginPath();
                 g.arc(s.x, y, R * 1.4, 0, 7);
                 g.stroke();
             }
 
-            g.fillStyle = 'rgba(64,30,10,.72)';
+            g.fillStyle = 'rgba(64,30,10,.7)';
             g.beginPath();
-            g.arc(s.x - R * 0.19, y - R * 0.07, R * 0.085, 0, 7);
+            g.arc(s.x - R * 0.18, y - R * 0.05, R * 0.08, 0, 7);
             g.fill();
             g.beginPath();
-            g.arc(s.x + R * 0.19, y - R * 0.07, R * 0.085, 0, 7);
+            g.arc(s.x + R * 0.18, y - R * 0.05, R * 0.08, 0, 7);
             g.fill();
-
-            // хвост
-            g.strokeStyle = 'rgba(255,196,130,.22)';
-            g.lineWidth = R * 0.32;
-            g.lineCap = 'round';
-            g.beginPath();
-            g.moveTo(s.x, y + R * 0.7);
-            g.quadraticCurveTo(s.x + Math.sin(now / 260 + s.ph) * 12, y + R * 1.5,
-                s.x + Math.sin(now / 300 + s.ph) * 18, y + R * 2.1);
-            g.stroke();
         }
     }
 
@@ -408,7 +333,7 @@
             g.strokeStyle = 'rgba(255,206,140,' + (0.55 * (1 - age)) + ')';
             g.lineWidth = 2.4 * (1 - age) + 0.4;
             g.beginPath();
-            g.arc(r.x, r.y, (r.big ? 100 : 74) * (0.45 + age * 0.9), 0, 7);
+            g.arc(r.x, r.y, (r.big ? 96 : 70) * (0.45 + age * 0.9), 0, 7);
             g.stroke();
         }
     }
@@ -428,15 +353,15 @@
         g.fillStyle = 'rgba(220,196,160,.7)';
         g.font = '600 12px Consolas, monospace';
         g.textAlign = 'left';
-        g.fillText('бубен-страж', 40, 54);
+        g.fillText('очки: ' + score, 40, 54);
         g.textAlign = 'center';
-        g.fillText('прорвалось: ' + leaks, W / 2, 54);
+        g.fillText('ушло: ' + escaped, W / 2, 54);
         g.textAlign = 'right';
         g.fillText((left / 1000).toFixed(1) + ' с', W - 40, 54);
         g.restore();
     }
 
-    function drawShaman(now, bob, pulse, jolt) {
+    function drawShaman(now, bob, pulse) {
         g.save();
         g.translate(CX, CY + bob);
 
@@ -503,60 +428,51 @@
             g.stroke();
         }
 
-        // руки: одна держит бубен, вторая бьёт
-        const d = drumPos();
-        const ax = d.x - CX, ay = d.y - CY;
-        const shoulder = {x: ax > 0 ? 46 : -46, y: -46};
-        g.strokeStyle = '#2b1a10';
-        g.lineWidth = 21;
-        g.lineCap = 'round';
-        g.beginPath();
-        g.moveTo(shoulder.x, shoulder.y);
-        g.quadraticCurveTo(shoulder.x + ax * 0.2, shoulder.y + ay * 0.6 + 18, ax * 0.72, ay * 0.72);
-        g.stroke();
-        g.strokeStyle = 'rgba(150,102,58,.7)';
-        g.lineWidth = 15;
-        g.beginPath();
-        g.moveTo(shoulder.x, shoulder.y);
-        g.quadraticCurveTo(shoulder.x + ax * 0.2, shoulder.y + ay * 0.6 + 18, ax * 0.72, ay * 0.72);
-        g.stroke();
-        g.fillStyle = '#e0c79c';
-        g.beginPath();
-        g.arc(ax * 0.74, ay * 0.74, 9, 0, 7);
-        g.fill();
-
-        const other = {x: ax > 0 ? -44 : 44, y: -44};
-        const beat = running ? Math.abs(Math.sin(now / 260)) : 0.3 + Math.sin(now / 800) * 0.3;
-        const malletA = Math.atan2(ay, ax) + (ax > 0 ? -0.5 : 0.5);
+        // левая рука держит бубен
+        const dx = DRUM_X - CX, dy = DRUM_Y - CY;
         g.strokeStyle = '#2b1a10';
         g.lineWidth = 20;
         g.beginPath();
-        g.moveTo(other.x, other.y);
-        g.quadraticCurveTo(other.x + Math.cos(malletA) * 70, other.y + 80,
-            other.x + Math.cos(malletA) * 108, other.y + 116 - beat * 34);
+        g.moveTo(-46, -44);
+        g.quadraticCurveTo(dx * 0.45 - 10, dy * 0.4, dx * 0.82, dy * 0.76);
         g.stroke();
         g.strokeStyle = 'rgba(150,102,58,.7)';
         g.lineWidth = 14;
         g.beginPath();
-        g.moveTo(other.x, other.y);
-        g.quadraticCurveTo(other.x + Math.cos(malletA) * 70, other.y + 80,
-            other.x + Math.cos(malletA) * 108, other.y + 116 - beat * 34);
+        g.moveTo(-46, -44);
+        g.quadraticCurveTo(dx * 0.45 - 10, dy * 0.4, dx * 0.82, dy * 0.76);
+        g.stroke();
+
+        // правая рука бьёт колотушкой
+        const beat = running ? Math.abs(Math.sin(now / 260)) : 0.35 + Math.sin(now / 800) * 0.25;
+        const malletA = -0.55;
+        const hx = Math.cos(malletA) * 112, hy = Math.sin(malletA) * 112;
+        g.strokeStyle = '#2b1a10';
+        g.lineWidth = 20;
+        g.beginPath();
+        g.moveTo(46, -44);
+        g.quadraticCurveTo(62, 30, hx, 40 + hy - beat * 26);
+        g.stroke();
+        g.strokeStyle = 'rgba(150,102,58,.7)';
+        g.lineWidth = 14;
+        g.beginPath();
+        g.moveTo(46, -44);
+        g.quadraticCurveTo(62, 30, hx, 40 + hy - beat * 26);
         g.stroke();
         g.strokeStyle = '#8a5c32';
         g.lineWidth = 7;
         g.beginPath();
-        g.moveTo(other.x + Math.cos(malletA) * 100, other.y + 108 - beat * 34);
-        g.lineTo(other.x + Math.cos(malletA) * 132, other.y + 128 - beat * 40);
+        g.moveTo(hx - 8, 34 + hy - beat * 26);
+        g.lineTo(dx + 16, dy - 22 - beat * 30);
         g.stroke();
         g.fillStyle = '#e8d3aa';
         g.beginPath();
-        g.arc(other.x + Math.cos(malletA) * 136, other.y + 132 - beat * 40, 10, 0, 7);
+        g.arc(dx + 18, dy - 28 - beat * 32, 10, 0, 7);
         g.fill();
 
         // голова
         g.save();
         g.translate(0, -76);
-        g.rotate(jolt * 0.08);
 
         const featherCols = ['#8a3f2a', '#b07a3a', '#5d6a4a'];
         for (let i = 0; i < 3; i++) {
@@ -654,11 +570,11 @@
     }
 
     function drawDrum(now, pulse) {
-        const d = drumPos();
-        const s = 1 + pulse * 0.07;
+        const beat = running ? Math.abs(Math.sin(now / 260)) : 0.2;
+        const s = 1 + pulse * 0.06 + beat * 0.02;
         g.save();
-        g.translate(d.x, d.y);
-        g.rotate(drumAngle + Math.PI / 2);
+        g.translate(DRUM_X, DRUM_Y);
+        g.rotate(-0.22);
         g.scale(s, s);
 
         const halo = g.createRadialGradient(0, 0, DRUM_R * 0.5, 0, 0, DRUM_R * 1.8);
@@ -689,7 +605,6 @@
         g.arc(0, 0, DRUM_R - 20, 0, 7);
         g.stroke();
 
-        // шнуровка по ободу
         for (let i = 0; i < 10; i++) {
             const a = (i / 10) * Math.PI * 2;
             g.fillStyle = 'rgba(84,48,22,.45)';
@@ -704,7 +619,6 @@
             g.stroke();
         }
 
-        // знак на коже
         g.strokeStyle = 'rgba(90,52,24,.35)';
         g.lineWidth = 2;
         g.beginPath();
@@ -740,26 +654,12 @@
 
     canvas.addEventListener('pointerdown', e => {
         e.preventDefault();
-        try {
-            canvas.setPointerCapture(e.pointerId);
-        } catch (_) {
-        }
         if (!running) {
             startGame();
             return;
         }
         const p = canvasPoint(e);
-        setTarget(p.x, p.y);
-        drumAngle += Math.max(-0.22, Math.min(0.22, angleStep(drumAngle, targetAngle)));
-        strike();
-    });
-
-    canvas.addEventListener('pointermove', e => {
-        if (!running) return;
-        if (e.pointerType === 'mouse' && e.buttons === 0) return;
-        e.preventDefault();
-        const p = canvasPoint(e);
-        setTarget(p.x, p.y);
+        catchAt(p.x, p.y);
     });
 
     overlay.addEventListener('pointerdown', e => {
@@ -770,7 +670,7 @@
         if (overlay.hidden) return;
         if (e.code === 'Space' || e.code === 'Enter') {
             e.preventDefault();
-            if (!running) startGame(); else strike();
+            if (!running) startGame();
         }
         if (e.code === 'Escape') close();
     });
