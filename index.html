@@ -2,9 +2,10 @@
 <html lang="ru">
 <head>
     <meta charset="UTF-8"/>
-    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
+    <meta name="theme-color" content="#08090d"/>
     <title>Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=44"/>
+    <link rel="stylesheet" href="css/style.css?v=45"/>
 </head>
 <body>
 <div id="scene"></div>
@@ -13,44 +14,66 @@
 <div id="tip"><span id="who"></span><span id="what"></span><span id="tipBurn"></span></div>
 
 <button id="startForm" type="button">
-    <span>оставить записку</span>
-    <span class="count">очков духа <b id="spiritCount">0</b></span>
+    <span class="sfMain">оставить записку</span>
+    <span class="count">духи <b id="spiritCount">0</b></span>
 </button>
 
 <div id="formModal" hidden>
-    <form id="panel" class="leather" autocomplete="off">
+    <form id="panel" autocomplete="off">
         <button id="closeForm" type="button" aria-label="Закрыть">×</button>
+
         <header id="panelHead">
-            <div id="panelTitle">новая записка</div>
-            <p id="panelSub">её увидят все, кто придёт к алтарю</p>
+            <div class="eyebrow">камень · новая свеча</div>
+            <h2 id="panelTitle">оставить записку</h2>
+            <p id="panelSub">её прочтёт каждый, кто придёт к алтарю</p>
         </header>
 
-        <label class="field">
-            <span>имя</span>
-            <input id="name" maxlength="20" placeholder="как зовут"/>
-        </label>
-        <label class="field">
-            <span>записка</span>
-            <textarea id="note" maxlength="280" rows="4" placeholder="до 280 знаков"></textarea>
-        </label>
+        <div class="field">
+            <div class="fieldHead">
+                <label for="name">имя</label>
+                <span class="counter" id="nameCount">0 / 20</span>
+            </div>
+            <input id="name" maxlength="20" placeholder="как тебя зовут"/>
+        </div>
 
-        <div class="sectionTitle">место у огня</div>
+        <div class="field">
+            <div class="fieldHead">
+                <label for="note">записка</label>
+                <span class="counter" id="noteCount">0 / 280</span>
+            </div>
+            <textarea id="note" maxlength="280" rows="5" placeholder="одна мысль, оставленная огню"></textarea>
+        </div>
+
+        <div class="sectionTitle"><span>место у огня</span></div>
         <div id="zones">
-            <button type="button" data-zone="2"><b>периферия</b><span>0 духов</span></button>
-            <button type="button" data-zone="1"><b>шина</b><span>35 духов</span></button>
-            <button type="button" data-zone="0"><b>ядро</b><span>90 духов</span></button>
+            <button type="button" data-zone="2">
+                <b>периферия</b>
+                <i>край камня</i>
+                <span>бесплатно</span>
+            </button>
+            <button type="button" data-zone="1">
+                <b>шина</b>
+                <i>средний круг</i>
+                <span>35 духов</span>
+            </button>
+            <button type="button" data-zone="0">
+                <b>ядро</b>
+                <i>у самого огня</i>
+                <span>90 духов</span>
+            </button>
         </div>
-        <div class="line"><span>выбрано</span><b id="placeName">любое</b></div>
+        <div class="line"><span>выбрано</span><b id="placeName">любое свободное</b></div>
 
-        <div class="sectionTitle">сколько горит</div>
-        <input id="days" type="range" min="3" max="30" step="1" value="7"/>
-        <div class="line">
-            <span id="daysLabel">7 дней</span>
-            <b id="costLabel">0 очков духа</b>
+        <div class="sectionTitle"><span>сколько горит</span></div>
+        <div class="sliderWrap">
+            <input id="days" type="range" min="3" max="30" step="1" value="7"/>
+            <div class="ticks"><span>3</span><span>30</span></div>
+            <p class="sliderHint">первые 7 дней бесплатно, дальше 3 духа за день</p>
         </div>
+        <div class="line"><span id="daysLabel">7 дней</span><b id="costLabel">0 духов</b></div>
 
         <div id="formActions">
-            <button id="dance" type="button">играть с бубном</button>
+            <button id="dance" type="button"><i aria-hidden="true">◍</i> сыграть с бубном</button>
             <button id="send" type="submit">поставить свечу</button>
         </div>
     </form>
@@ -83,20 +106,21 @@
 <div id="game" hidden>
     <div id="gameCard" class="leather">
         <button id="gClose" type="button" aria-label="Закрыть">×</button>
-        <div id="gTitle">зов духов</div>
+        <div id="gTitle">бубен-страж</div>
+        <p id="gRule">веди бубен по кругу и не пускай духов к шаману</p>
         <canvas id="shaman" width="880" height="540"></canvas>
         <div id="gRow">
             <div id="gScore">духи · <b>0</b></div>
-            <div id="gHint">бей по духам, пока они не растворились</div>
+            <div id="gHint">тяни пальцем вокруг шамана</div>
             <button id="gStart" type="button">начать</button>
         </div>
     </div>
 </div>
 
-<script src="vendor/three.min.js?v=44"></script>
-<script src="js/gen.js?v=44"></script>
-<script src="js/audio.js?v=44"></script>
-<script src="js/game.js?v=44"></script>
-<script src="js/app.js?v=44"></script>
+<script src="vendor/three.min.js?v=45"></script>
+<script src="js/gen.js?v=45"></script>
+<script src="js/audio.js?v=45"></script>
+<script src="js/game.js?v=45"></script>
+<script src="js/app.js?v=45"></script>
 </body>
 </html>

@@ -104,10 +104,11 @@
 
     // ---------- сцена ----------
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x070810, 0.0075);
+    scene.fog = new THREE.FogExp2(0x080a12, 0.0056);
 
     const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 520);
-    let theta = 0.78, phi = 1.22, radius = innerWidth < 760 ? 30 : 23;
+    const startRadius = () => (Math.min(innerWidth, innerHeight) < 760 ? 44 : 30);
+    let theta = 0.78, phi = 1.34, radius = startRadius();
 
     const renderer = new THREE.WebGLRenderer({antialias: true});
     renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -483,13 +484,13 @@
     moonSprite.scale.set(34, 34, 1);
     scene.add(moonSprite);
 
-    scene.add(new THREE.AmbientLight(0x2c3444, 0.34));
-    scene.add(new THREE.HemisphereLight(0x33445f, 0x1b130d, 0.24));
-    const moonLight = new THREE.DirectionalLight(0x9db2d6, 0.44);
+    scene.add(new THREE.AmbientLight(0x2c3444, 0.42));
+    scene.add(new THREE.HemisphereLight(0x3a4c6a, 0x1f1710, 0.34));
+    const moonLight = new THREE.DirectionalLight(0x9db2d6, 0.52);
     moonLight.position.set(-30, 44, -62);
     scene.add(moonLight);
 
-    const fireLight = new THREE.PointLight(0xff8a3c, 0.55, 26);
+    const fireLight = new THREE.PointLight(0xff8a3c, 0.62, 28);
     fireLight.position.set(0, 2.2 + ALTAR_LIFT, 0);
     scene.add(fireLight);
 
@@ -499,12 +500,15 @@
         return t * t * (3 - 2 * t);
     }
 
+    // холм: широкая каменистая вершина, пологие склоны и волнистая равнина
     function groundHeight(x, z) {
         const d = Math.hypot(x, z);
-        const knoll = 1 - smoothstep(7.6, 23, d);
+        const summit = 1 - smoothstep(4.8, 14.5, d);
+        const crown = 1 - smoothstep(4.6, 8.8, d);
         const n = A.noise3(x * 0.08, 1.7, z * 0.08) * 0.58
             + A.noise3(x * 0.31, 4.2, z * 0.31) * 0.16;
-        return HILL_Y + knoll * 0.55 + n * (0.32 + 0.68 * smoothstep(8, 26, d));
+        return HILL_Y + 1.35 * summit + 0.25 * crown
+            + n * (0.22 + 0.95 * smoothstep(8, 32, d));
     }
 
     const groundGeo = new THREE.PlaneGeometry(280, 280, 190, 190);
@@ -512,9 +516,9 @@
     (function roughGround() {
         const p = groundGeo.attributes.position;
         const col = new Float32Array(p.count * 3);
-        const moss = new THREE.Color(0x111b11);
-        const earth = new THREE.Color(0x0f0c09);
-        const stone = new THREE.Color(0x171410);
+        const moss = new THREE.Color(0x0c150d);
+        const earth = new THREE.Color(0x0b0906);
+        const stone = new THREE.Color(0x12100d);
         for (let i = 0; i < p.count; i++) {
             const x = p.getX(i), z = p.getZ(i);
             const y = groundHeight(x, z);
@@ -675,7 +679,7 @@
             const line = new THREE.Line(
                 new THREE.BufferGeometry().setFromPoints(pts),
                 new THREE.LineBasicMaterial({
-                    color: 0x8a6842, transparent: true, opacity: 0.34, depthWrite: false
+                    color: 0x9a7850, transparent: true, opacity: 0.46, depthWrite: false
                 })
             );
             altar.add(line);
@@ -704,6 +708,22 @@
             m.position.set(x, surfaceY(x, z) + 0.04, z);
             m.scale.set(0.22 + rr() * 0.32, 0.12 + rr() * 0.22, 0.22 + rr() * 0.3);
             m.rotation.set(rr() * 3, rr() * 6.28, rr() * 3);
+            altar.add(m);
+        }
+
+        // обломанный каменный пояс по кромке — не ровный бордюр, с проломами
+        const slabGeo = new THREE.BoxGeometry(1, 1, 1);
+        for (let i = 0; i < 11; i++) {
+            if (i === 3 || i === 8) continue;
+            const a = (i / 11) * Math.PI * 2 + 0.22 + (rr() - 0.5) * 0.05;
+            const r = 5.17 + rr() * 0.07;
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            const h = 0.3 + rr() * 0.55;
+            const m = new THREE.Mesh(slabGeo, rimMat);
+            m.scale.set(0.46 + rr() * 0.3, h, 0.18 + rr() * 0.1);
+            m.position.set(x, surfaceY(x, z) + h * 0.3, z);
+            m.rotation.y = Math.PI / 2 - a;
+            m.rotation.z = (rr() - 0.5) * 0.18;
             altar.add(m);
         }
 
@@ -767,86 +787,169 @@
             const curve = new THREE.CatmullRomCurve3(pts);
             altar.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 22, 0.008, 3, false), veinMat));
         }
+
+        // ---- резной пояс знаков утерянной техники ----
+        const glyphR = y => 5.5 + 0.27 * (-0.21 - y);
+        const glyphMat = new THREE.MeshStandardMaterial({
+            color: 0x17130f, roughness: 1,
+            emissive: 0x1d4a44, emissiveIntensity: 0.55
+        });
+        const glyphGlow = new THREE.MeshBasicMaterial({
+            color: 0x6fd3c6, transparent: true, opacity: 0.34,
+            blending: THREE.AdditiveBlending, depthWrite: false
+        });
+        const rr2 = A.mulberry32(6061);
+        for (let i = 0; i < 58; i++) {
+            const a = (i / 58) * Math.PI * 2 + 0.03;
+            const y = -0.52 + (rr2() - 0.5) * 0.5;
+            const r = glyphR(y) + 0.006;
+            if (rr2() < 0.3) {
+                const dot = new THREE.Mesh(new THREE.CircleGeometry(0.028, 6), rr2() < 0.22 ? glyphGlow : glyphMat);
+                dot.position.set(Math.cos(a) * (r + 0.004), y + 0.06, Math.sin(a) * (r + 0.004));
+                dot.rotation.y = Math.PI / 2 - a;
+                altar.add(dot);
+                continue;
+            }
+            const bar = new THREE.Mesh(
+                new THREE.BoxGeometry(0.024 + rr2() * 0.022, 0.09 + rr2() * 0.16, 0.014),
+                rr2() < 0.16 ? glyphGlow : glyphMat
+            );
+            bar.position.set(Math.cos(a) * r, y, Math.sin(a) * r);
+            bar.rotation.y = Math.PI / 2 - a;
+            bar.rotation.x = (rr2() - 0.5) * 0.22;
+            altar.add(bar);
+        }
+
+        // ---- кромка с наплывом и сколами ----
+        const lipPts = [];
+        for (let i = 0; i <= 110; i++) {
+            const a = (i / 110) * Math.PI * 2;
+            const e = edgeXZ(a);
+            lipPts.push(new THREE.Vector3(e.x, topY(e.x, e.z) - 0.03, e.z));
+        }
+        altar.add(new THREE.Mesh(
+            new THREE.TubeGeometry(new THREE.CatmullRomCurve3(lipPts, true), 150, 0.062, 5, true),
+            new THREE.MeshStandardMaterial({color: 0x2e2921, roughness: 0.95, flatShading: true})
+        ));
+        for (let i = 0; i < 9; i++) {
+            const a = rr() * Math.PI * 2;
+            const e = edgeXZ(a);
+            const chip = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), rimMat);
+            chip.scale.set(0.2 + rr() * 0.14, 0.1 + rr() * 0.08, 0.2 + rr() * 0.14);
+            chip.position.set(e.x * 0.965, topY(e.x, e.z) - 0.06, e.z * 0.965);
+            chip.rotation.set(rr(), rr() * 6.28, rr());
+            altar.add(chip);
+        }
+
+        // ---- трещины по боку ----
+        const crackMat = new THREE.MeshBasicMaterial({color: 0x070504, transparent: true, opacity: 0.9});
+        for (let i = 0; i < 10; i++) {
+            const a0 = rr() * Math.PI * 2;
+            const y0 = -0.62 - rr() * 0.5;
+            const pts = [];
+            for (let j = 0; j <= 6; j++) {
+                const t = j / 6;
+                const y = y0 - t * (0.5 + rr() * 0.9);
+                const a = a0 + Math.sin(t * 4 + i) * 0.014 + (rr() - 0.5) * 0.01;
+                const r = glyphR(Math.max(-2.2, y)) + 0.006;
+                pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+            }
+            altar.add(new THREE.Mesh(
+                new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 14, 0.012, 3, false),
+                crackMat
+            ));
+        }
+
+        // ---- живые корни вьются по камню ----
+        const vineMat = new THREE.MeshStandardMaterial({color: 0x1b2717, roughness: 1});
+        const leafGeo = new THREE.ConeGeometry(0.05, 0.14, 4);
+        for (let i = 0; i < 5; i++) {
+            const a0 = (i / 5) * Math.PI * 2 + 0.7;
+            const pts = [];
+            for (let j = 0; j <= 10; j++) {
+                const t = j / 10;
+                const y = -2.2 + t * 2.1;
+                const a = a0 + Math.sin(t * 4.2 + i) * 0.24;
+                const r = glyphR(y) + 0.03;
+                pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+            }
+            const curve = new THREE.CatmullRomCurve3(pts);
+            altar.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 24, 0.023, 4, false), vineMat));
+            for (let k = 1; k < 9; k += 2) {
+                const p = curve.getPoint(k / 9);
+                const leaf = new THREE.Mesh(leafGeo, vineMat);
+                leaf.position.copy(p);
+                leaf.rotation.set(rr() * 2, rr() * 6.28, rr() * 2);
+                leaf.scale.setScalar(0.75 + rr() * 0.7);
+                altar.add(leaf);
+            }
+        }
     })();
 
-    // ---------- террасы ----------
-    (function terraces() {
+    // ---------- каменистая вершина холма ----------
+    (function crag() {
         const mat = new THREE.MeshStandardMaterial({
-            color: 0x1e1b16, roughness: 1, metalness: 0.02, flatShading: true
+            color: 0x241f19, roughness: 1, metalness: 0.02, flatShading: true
         });
-        const stoneGeo = new THREE.DodecahedronGeometry(1, 0);
+        const mossMat = new THREE.MeshStandardMaterial({
+            color: 0x1b2a18, roughness: 1, flatShading: true
+        });
         const rr = A.mulberry32(7788);
-        const tiers = [
-            {r: 6.7, y: -1.30},
-            {r: 8.0, y: -1.50},
-            {r: 9.4, y: -1.70},
-            {r: 11.0, y: -1.90}
-        ];
-        tiers.forEach((t, k) => {
-            const geo = new THREE.CylinderGeometry(t.r, t.r + 0.38, 0.6, 72, 1);
-            const p = geo.attributes.position;
-            for (let i = 0; i < p.count; i++) {
-                const x = p.getX(i), z = p.getZ(i);
-                const a = Math.atan2(z, x);
-                const n = A.noise3(Math.cos(a) * 2.1, k * 3.7, Math.sin(a) * 2.1);
-                const s = 1 + n * 0.085;
-                p.setX(i, x * s);
-                p.setZ(i, z * s);
-            }
-            geo.computeVertexNormals();
-            const m = new THREE.Mesh(geo, mat);
-            m.position.y = t.y - 0.3;
-            scene.add(m);
+        const stoneGeo = new THREE.DodecahedronGeometry(1, 0);
 
-            for (let i = 0; i < 6; i++) {
-                const a = rr() * Math.PI * 2;
-                const rad = t.r - 0.2 - rr() * 0.6;
-                const s = 0.08 + rr() * 0.16;
-                const m2 = new THREE.Mesh(stoneGeo, mat);
-                m2.scale.set(s, s * 0.55, s);
-                m2.position.set(Math.cos(a) * rad, t.y + s * 0.2, Math.sin(a) * rad);
-                m2.rotation.set(rr() * 3, rr() * 6.28, rr() * 3);
-                scene.add(m2);
-            }
-        });
-        for (let i = 0; i < 34; i++) {
-            const a = rr() * Math.PI * 2, r = 6.7 + rr() * 4.6;
-            const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            const m = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 0), mat);
-            const s = 0.12 + rr() * 0.32;
-            m.scale.set(s, s * 0.6, s);
-            m.position.set(x, groundHeight(x, z) + s * 0.25, z);
+        // крупные валуны у подножия — не кольцо, а осыпь
+        for (let i = 0; i < 22; i++) {
+            const a = rr() * Math.PI * 2;
+            const rad = 7.0 + Math.pow(rr(), 0.7) * 4.8;
+            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+            const s = 0.26 + rr() * 0.66;
+            const m = new THREE.Mesh(stoneGeo, rr() < 0.1 ? mossMat : mat);
+            m.scale.set(s * (1.1 + rr() * 0.5), s * (0.5 + rr() * 0.5), s * (0.9 + rr() * 0.4));
+            m.position.set(x, groundHeight(x, z) + s * 0.16, z);
+            m.rotation.set(rr() * 0.7, rr() * 6.28, rr() * 0.7);
+            scene.add(m);
+        }
+        // мелкая крошка и обломки
+        for (let i = 0; i < 70; i++) {
+            const a = rr() * Math.PI * 2;
+            const rad = 6.2 + rr() * 8;
+            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+            const s = 0.07 + rr() * 0.22;
+            const m = new THREE.Mesh(stoneGeo, mat);
+            m.scale.set(s, s * (0.4 + rr() * 0.3), s * (0.7 + rr() * 0.5));
+            m.position.set(x, groundHeight(x, z) + s * 0.12, z);
             m.rotation.set(rr() * 3, rr() * 6.28, rr() * 3);
             scene.add(m);
         }
     })();
 
-    // ---------- трава и дальние холмы ----------
-    (function grass() {
-        const rr = A.mulberry32(3210);
-        const geo = new THREE.ConeGeometry(0.11, 0.3, 4, 1);
-        geo.translate(0, 0.15, 0);
-        const mat = new THREE.MeshBasicMaterial({color: 0x040803});
-        const count = 620;
-        const mesh = new THREE.InstancedMesh(geo, mat, count);
+    // ---------- трава ----------
+    function sowGrass(count, rMin, rMax, color, sMin, sMax, seed) {
+        const rr = A.mulberry32(seed);
+        const geo = new THREE.ConeGeometry(0.1, 0.42, 4, 1);
+        geo.translate(0, 0.21, 0);
+        const mesh = new THREE.InstancedMesh(geo, new THREE.MeshBasicMaterial({color}), count);
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const pos = new THREE.Vector3(), scl = new THREE.Vector3();
         const euler = new THREE.Euler();
         for (let i = 0; i < count; i++) {
             const a = rr() * Math.PI * 2;
-            const r = 12 + Math.pow(rr(), 0.7) * 44;
+            const r = rMin + Math.pow(rr(), 0.72) * (rMax - rMin);
             const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            pos.set(x, groundHeight(x, z) - 0.04, z);
-            euler.set((rr() - 0.5) * 0.22, rr() * 6.28, (rr() - 0.5) * 0.22);
+            pos.set(x, groundHeight(x, z) - 0.05, z);
+            euler.set((rr() - 0.5) * 0.3, rr() * 6.28, (rr() - 0.5) * 0.3);
             q.setFromEuler(euler);
-            const s = 0.6 + rr() * 1.5;
+            const s = sMin + rr() * (sMax - sMin);
             scl.set(s * (0.7 + rr() * 0.6), s, s * (0.7 + rr() * 0.6));
             m.compose(pos, q, scl);
             mesh.setMatrixAt(i, m);
         }
         mesh.instanceMatrix.needsUpdate = true;
         scene.add(mesh);
-    })();
+    }
+
+    sowGrass(760, 6.1, 23, 0x07100a, 0.55, 1.5, 3210);
+    sowGrass(980, 11, 54, 0x060d09, 0.6, 1.8, 8842);
 
     // ---------- выемки ----------
     const socketMeshes = [];
@@ -882,36 +985,12 @@
     altar.add(markerGlow);
 
     // ---------- окружение ----------
-    (function monoliths() {
-        const rr = A.mulberry32(913);
-        const mat = new THREE.MeshStandardMaterial({
-            color: 0x2a251f, roughness: 1, metalness: 0, flatShading: true
-        });
-        for (let i = 0; i < 6; i++) {
-            const a = (i / 6) * Math.PI * 2 + rr() * 0.5;
-            const r = 30 + rr() * 13;
-            const h = 1.8 + rr() * 2.2;
-            const geo = new THREE.CylinderGeometry(0.55 + rr() * 0.25, 1.0 + rr() * 0.45, h, 6, 2);
-            const p = geo.attributes.position;
-            for (let j = 0; j < p.count; j++) {
-                p.setX(j, p.getX(j) + A.noise3(p.getY(j) * 0.7, i, 1.2) * 0.22);
-                p.setZ(j, p.getZ(j) + A.noise3(2.1, p.getY(j) * 0.6, i) * 0.22);
-            }
-            geo.computeVertexNormals();
-            const m = new THREE.Mesh(geo, mat);
-            const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            m.position.set(x, groundHeight(x, z) + h / 2 - 0.35, z);
-            m.rotation.set((rr() - 0.5) * 0.22, rr() * 6.28, (rr() - 0.5) * 0.22);
-            scene.add(m);
-        }
-    })();
-
     (function forest() {
         const rr = A.mulberry32(5150);
         const trunkMat = new THREE.MeshStandardMaterial({
-            color: 0x15100b, roughness: 1, flatShading: true
+            color: 0x1b140d, roughness: 1, flatShading: true
         });
-        const leafMats = [0x0b1710, 0x0e1c14, 0x101a12, 0x0a1410].map(c =>
+        const leafMats = [0x0e1c14, 0x122116, 0x142418, 0x0c1912].map(c =>
             new THREE.MeshStandardMaterial({color: c, roughness: 1, flatShading: true})
         );
 
@@ -962,29 +1041,84 @@
             scene.add(g);
         }
 
-        for (let i = 0; i < 56; i++) {
+        // лес подступает к поляне, но вокруг камня остаётся воздух
+        for (let i = 0; i < 86; i++) {
             const a = rr() * Math.PI * 2;
-            const r = 20 + Math.pow(rr(), 0.62) * 54;
+            const r = 18 + Math.pow(rr(), 0.7) * 54;
             tree(Math.cos(a) * r, Math.sin(a) * r, 0.75 + rr() * 0.65, false);
         }
-        for (let i = 0; i < 11; i++) {
+        for (let i = 0; i < 16; i++) {
             const a = rr() * Math.PI * 2;
-            const r = 22 + rr() * 44;
+            const r = 19 + rr() * 46;
             tree(Math.cos(a) * r, Math.sin(a) * r, 0.7 + rr() * 0.5, true);
         }
+        // средний план: редкие деревья, чтобы поляна не была голой до самого леса
+        for (let i = 0; i < 58; i++) {
+            const a = rr() * Math.PI * 2;
+            const r = 42 + Math.pow(rr(), 0.8) * 46;
+            tree(Math.cos(a) * r, Math.sin(a) * r, 0.7 + rr() * 0.6, false);
+        }
+
+        // сплошная стена дальнего леса — горизонт не должен быть голым
+        const ringGeo = new THREE.ConeGeometry(1, 1, 5, 1);
+        ringGeo.translate(0, 0.5, 0);
+        const far = new THREE.InstancedMesh(ringGeo, new THREE.MeshStandardMaterial({
+            color: 0x0a1310, roughness: 1, flatShading: true
+        }), 300);
+        const m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler();
+        const p4 = new THREE.Vector3(), s4 = new THREE.Vector3();
+        for (let i = 0; i < 300; i++) {
+            const a = (i / 300) * Math.PI * 2 + rr() * 0.04;
+            const r = 86 + Math.pow(rr(), 0.6) * 58;
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            const h = 7 + rr() * 17;
+            p4.set(x, groundHeight(x, z) - 0.8, z);
+            e4.set(0, rr() * 6.28, 0);
+            q4.setFromEuler(e4);
+            s4.set(h * (0.2 + rr() * 0.16), h, h * (0.2 + rr() * 0.16));
+            m4.compose(p4, q4, s4);
+            far.setMatrixAt(i, m4);
+        }
+        far.instanceMatrix.needsUpdate = true;
+        scene.add(far);
+
+        // вторая, ещё более дальняя гряда деревьев — чтобы ряд не был одинаковым
+        const farther = new THREE.InstancedMesh(ringGeo, new THREE.MeshStandardMaterial({
+            color: 0x0c1416, roughness: 1, flatShading: true
+        }), 120);
+        for (let i = 0; i < 120; i++) {
+            const a = (i / 120) * Math.PI * 2 + rr() * 0.1;
+            const r = 150 + rr() * 44;
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            const h = 14 + rr() * 16;
+            p4.set(x, groundHeight(x, z) - 1.2, z);
+            e4.set(0, rr() * 6.28, 0);
+            q4.setFromEuler(e4);
+            s4.set(h * (0.22 + rr() * 0.14), h, h * (0.22 + rr() * 0.14));
+            m4.compose(p4, q4, s4);
+            farther.setMatrixAt(i, m4);
+        }
+        farther.instanceMatrix.needsUpdate = true;
+        scene.add(farther);
     })();
 
     (function hills() {
         const rr = A.mulberry32(3311);
-        const mat = new THREE.MeshStandardMaterial({color: 0x0b0f0e, roughness: 1, flatShading: true});
-        for (let i = 0; i < 12; i++) {
-            const a = (i / 12) * Math.PI * 2 + rr() * 0.4;
-            const r = 82 + rr() * 34;
-            const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mat);
-            m.position.set(Math.cos(a) * r, -3, Math.sin(a) * r);
-            m.scale.set(24 + rr() * 22, 6 + rr() * 5, 24 + rr() * 22);
-            m.rotation.y = rr() * 6.28;
-            scene.add(m);
+        // три гряды в дымке: ближняя темнее, дальняя сливается с небом
+        const tones = [0x0a0f0d, 0x0a0e11, 0x0b1014];
+        for (let band = 0; band < 3; band++) {
+            const mat = new THREE.MeshStandardMaterial({color: tones[band], roughness: 1, flatShading: true});
+            const n = 16 - band * 2;
+            const r0 = 92 + band * 30;
+            for (let i = 0; i < n; i++) {
+                const a = (i / n) * Math.PI * 2 + rr() * 0.36 + band * 0.2;
+                const r = r0 + rr() * 24;
+                const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mat);
+                m.position.set(Math.cos(a) * r, -8.5 - band * 2.5, Math.sin(a) * r);
+                m.scale.set(26 + rr() * 26, 7 + rr() * 5 - band, 24 + rr() * 22);
+                m.rotation.y = rr() * 6.28;
+                scene.add(m);
+            }
         }
     })();
 
@@ -1021,49 +1155,118 @@
         }
     })();
 
-    // живые жилы старой сети: светящиеся корни в земле, без башен и железа
+    // живые жилы старой сети: светящиеся корни уходят из-под камня в лес
     const wirePulse = [];
+    const wireFlows = [];
+    const altarSideR = y => 5.5 + 0.27 * (-0.21 - y);
+
     (function roots() {
         const rr = A.mulberry32(1945);
-        for (let i = 0; i < 16; i++) {
-            const a0 = (i / 16) * Math.PI * 2 + (rr() - 0.5) * 0.26;
-            const bend = (rr() - 0.5) * 0.85;
-            const reach = 9 + rr() * 22;
-            const startR = 6.4 + rr() * 0.7;
-            const wob = 0.9 + rr() * 1.6;
-            const pts = [];
-            for (let j = 0; j <= 16; j++) {
-                const t = j / 16;
-                const r = startR + reach * t;
-                const a = a0 + bend * t * t + Math.sin(t * 7 * wob + i) * 0.028 * t;
-                const x = Math.cos(a) * r, z = Math.sin(a) * r;
-                pts.push(new THREE.Vector3(
-                    x,
-                    groundHeight(x, z) + 0.045 + Math.sin(t * 9 + i) * 0.012,
-                    z
-                ));
-            }
+
+        function vein(pts, radius, warm, opacity, parent) {
+            const host = parent || scene;
             const curve = new THREE.CatmullRomCurve3(pts);
-            const geo = new THREE.TubeGeometry(curve, 34, 0.018 + rr() * 0.018, 4, false);
+
+            // тёмный кабель, по которому течёт свет
+            host.add(new THREE.Mesh(
+                new THREE.TubeGeometry(curve, 40, radius * 1.9, 5, false),
+                new THREE.MeshStandardMaterial({color: 0x101815, roughness: 0.85, metalness: 0.2})
+            ));
+
             const mat = new THREE.MeshBasicMaterial({
-                color: i % 3 === 0 ? 0xd9964a : 0x5ccbc1,
-                transparent: true, opacity: 0.24 + rr() * 0.16,
+                color: warm ? 0xb96a24 : 0x2aa89b,
+                transparent: true, opacity: opacity,
                 depthWrite: false, blending: THREE.AdditiveBlending
             });
-            scene.add(new THREE.Mesh(geo, mat));
-            wirePulse.push({mat, base: mat.opacity, ph: rr() * 6.28, sp: 0.35 + rr() * 0.5});
+            host.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, radius * 0.85, 4, false), mat));
 
-            if (i % 2 === 0) {
-                const p = curve.getPoint(0.62 + rr() * 0.3);
-                const s = new THREE.Sprite(new THREE.SpriteMaterial({
-                    map: A.tex.glow, color: i % 3 === 0 ? 0xffad5c : 0x62d4ca,
-                    transparent: true, opacity: 0.42, depthWrite: false,
-                    blending: THREE.AdditiveBlending
-                }));
-                s.position.copy(p);
-                s.scale.set(0.7, 0.7, 1);
-                scene.add(s);
+            // мягкое сияние вокруг жилы вместо резкой нитки
+            const halo = new THREE.MeshBasicMaterial({
+                color: warm ? 0xff9a45 : 0x62e6d6,
+                transparent: true, opacity: opacity * 0.3,
+                depthWrite: false, blending: THREE.AdditiveBlending
+            });
+            host.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 30, radius * 3.4, 4, false), halo));
+            wirePulse.push({mat: halo, base: opacity * 0.3, ph: rr() * 6.28, sp: 0.3 + rr() * 0.4});
+            wirePulse.push({mat, base: opacity, ph: rr() * 6.28, sp: 0.35 + rr() * 0.5});
+
+            // яркая сердцевина — жила не просто тусклая трубка
+            const coreMat = new THREE.MeshBasicMaterial({
+                color: warm ? 0xf0a155 : 0x5fe0cf,
+                transparent: true, opacity: Math.min(0.9, opacity * 2.2),
+                depthWrite: false, blending: THREE.AdditiveBlending
+            });
+            host.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 40, radius * 0.42, 3, false), coreMat));
+            wirePulse.push({mat: coreMat, base: coreMat.opacity, ph: rr() * 6.28, sp: 0.5 + rr() * 0.7});
+            return curve;
+        }
+
+        function flow(curve, warm, parent) {
+            const s = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: A.tex.glow, color: warm ? 0xffd2a0 : 0xbaf6ec,
+                transparent: true, opacity: 0.7, depthWrite: false,
+                blending: THREE.AdditiveBlending
+            }));
+            s.scale.set(0.5, 0.5, 1);
+            (parent || scene).add(s);
+            wireFlows.push({s, curve, t: rr(), speed: 0.05 + rr() * 0.11});
+        }
+
+        function groundPoint(a, r, lift) {
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            return new THREE.Vector3(x, groundHeight(x, z) + lift, z);
+        }
+
+        // корни из-под камня в лес
+        for (let i = 0; i < 16; i++) {
+            const a0 = (i / 16) * Math.PI * 2 + (rr() - 0.5) * 0.34;
+            const bend = (rr() - 0.5) * 1.5;
+            const reach = 8 + rr() * 24;
+            const warm = i % 3 === 0;
+            const pts = [];
+            for (let j = 0; j <= 18; j++) {
+                const t = j / 18;
+                const r = 6.2 + reach * t;
+                const a = a0 + bend * t * t + Math.sin(t * 7 + i) * 0.03 * t;
+                pts.push(groundPoint(a, r, 0.05 + Math.sin(t * 9 + i) * 0.014));
             }
+            const curve = vein(pts, 0.026 + rr() * 0.02, warm, 0.2 + rr() * 0.15);
+            flow(curve, warm);
+            if (i % 2 === 0) flow(curve, warm);
+
+            // ответвления
+            const branches = rr() < 0.65 ? 2 : 1;
+            for (let b = 0; b < branches; b++) {
+                const t0 = 0.32 + rr() * 0.45;
+                const start = curve.getPoint(t0);
+                const dir = rr() < 0.5 ? 1 : -1;
+                const a1 = Math.atan2(start.z, start.x) + dir * (0.35 + rr() * 0.4);
+                const br = [];
+                for (let j = 0; j <= 6; j++) {
+                    const t = j / 6;
+                    const r = Math.hypot(start.x, start.z) + t * (3 + rr() * 4);
+                    const a = a1 + Math.sin(t * 3 + b) * 0.08;
+                    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+                    br.push(new THREE.Vector3(x, groundHeight(x, z) + 0.05 - t * 0.02, z));
+                }
+                flow(vein(br, 0.015 + rr() * 0.009, warm, 0.14 + rr() * 0.1), warm);
+            }
+        }
+
+        // жилы поднимаются по камню и гаснут у кромки
+        for (let i = 0; i < 8; i++) {
+            const a0 = (i / 8) * Math.PI * 2 + 0.3 + (rr() - 0.5) * 0.1;
+            const warm = i % 2 === 0;
+            const pts = [];
+            for (let j = 0; j <= 14; j++) {
+                const t = j / 14;
+                const y = -2.15 + t * 2.1;
+                const a = a0 + Math.sin(t * 3.4 + i) * 0.07;
+                const r = altarSideR(y) + 0.018;
+                pts.push(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r));
+            }
+            const curve = vein(pts, 0.018 + rr() * 0.008, warm, 0.26, altar);
+            flow(curve, warm, altar);
         }
     })();
 
@@ -1169,6 +1372,17 @@
         c.fade = 1;
         c.light = null;
         c.body.userData.id = note.id;
+
+        // невидимый цилиндр для пальца: по самому воску попасть слишком трудно
+        const proxy = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.3, 0.32, 2.1, 8),
+            new THREE.MeshBasicMaterial({visible: false})
+        );
+        proxy.position.y = 0.95;
+        proxy.userData.id = note.id;
+        c.group.add(proxy);
+        c.pickBody = proxy;
+
         scene.add(c.group);
         return c;
     }
@@ -1570,8 +1784,11 @@
         c.group.getWorldPosition(v);
         v.y += c.H * Math.max(0.08, progress(c.note)) + 0.42;
         v.project(camera);
-        tip.style.left = ((v.x * 0.5 + 0.5) * innerWidth) + 'px';
-        tip.style.top = ((-v.y * 0.5 + 0.5) * innerHeight) + 'px';
+        const px = (v.x * 0.5 + 0.5) * innerWidth;
+        const py = (-v.y * 0.5 + 0.5) * innerHeight;
+        const half = Math.min(170, innerWidth * 0.42);
+        tip.style.left = Math.max(half + 8, Math.min(innerWidth - half - 8, px)) + 'px';
+        tip.style.top = Math.max(96, py) + 'px';
     }
 
     // ---------- выбор места и срока ----------
@@ -1601,6 +1818,8 @@
         daysInput.max = String(MAX_DAYS);
         selectedDays = Math.min(MAX_DAYS, Math.max(MIN_DAYS, selectedDays));
         daysInput.value = String(selectedDays);
+        daysInput.style.setProperty('--fill',
+            (((selectedDays - MIN_DAYS) / (MAX_DAYS - MIN_DAYS)) * 100).toFixed(1) + '%');
         daysLabel.textContent = selectedDays + ' ' + dayWord(selectedDays);
         const cost = totalCost(), lack = cost - getSpirits();
         costLabel.textContent = lack > 0
@@ -1610,7 +1829,7 @@
 
     function updatePlace() {
         placeName.textContent = selectedSpot == null
-            ? 'любое'
+            ? 'любое свободное'
             : ZONES[SPOTS[selectedSpot].zone].name + ' · ' + ZONES[SPOTS[selectedSpot].zone].cost;
         const zone = selectedSpot == null ? -1 : SPOTS[selectedSpot].zone;
         zoneBtns.forEach(b => b.classList.toggle('on', Number(b.dataset.zone) === zone));
@@ -1724,7 +1943,7 @@
         ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
         ray.setFromCamera(ndc, camera);
         const bodies = [];
-        candles.forEach(c => bodies.push(c.body));
+        candles.forEach(c => bodies.push(c.pickBody || c.body));
         if (bodies.length) {
             const hit = ray.intersectObjects(bodies, false);
             if (hit.length) return {kind: 'candle', id: hit[0].object.userData.id};
@@ -1742,7 +1961,9 @@
         return found;
     }
 
-    let dragging = false, moved = false, lastX = 0, lastY = 0;
+    let dragging = false, lastX = 0, lastY = 0;
+    let tapX = 0, tapY = 0, tapTime = 0, tapOk = false;
+    let spin = 0, tiltV = 0;
     const pointers = new Map();
     let pinchDist = 0;
     const viewEl = renderer.domElement;
@@ -1754,23 +1975,58 @@
     }
 
     function clampRadius(v) {
-        return Math.max(13, Math.min(48, v));
+        return Math.max(12, Math.min(62, v));
+    }
+
+    function rotateBy(dx, dy) {
+        theta -= dx * 0.0055;
+        phi = Math.max(0.26, Math.min(1.5, phi - dy * 0.0045));
+    }
+
+    function tapAt(clientX, clientY) {
+        const p = pick({clientX, clientY});
+        if (p && p.kind === 'candle') {
+            showTip(p.id);
+            pinUntil = Date.now() + 6000;
+            if (A.audio) A.audio.tick(0.04);
+        } else if (p && p.kind === 'spot') {
+            if (!usedSpots().has(p.spot)) {
+                selectSpot(p.spot);
+            } else {
+                const c = candleAtSpot(p.spot);
+                if (c) {
+                    showTip(c.note.id);
+                    pinUntil = Date.now() + 6000;
+                }
+            }
+        } else {
+            selectSpot(null);
+            pinUntil = 0;
+            hideTip();
+        }
     }
 
     viewEl.addEventListener('pointerdown', e => {
+        pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
         try {
             viewEl.setPointerCapture(e.pointerId);
         } catch (_) {
         }
-        pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
         if (pointers.size === 1) {
             dragging = true;
-            moved = false;
+            tapOk = true;
+            tapX = e.clientX;
+            tapY = e.clientY;
+            tapTime = performance.now();
             lastX = e.clientX;
             lastY = e.clientY;
-        } else if (pointers.size === 2) {
+            spin = 0;
+            tiltV = 0;
+        } else {
             dragging = false;
-            moved = true;
+            tapOk = false;
+            spin = 0;
+            tiltV = 0;
             const [a, b] = pointerPair();
             pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
         }
@@ -1780,22 +2036,33 @@
         if (pointers.has(e.pointerId)) {
             pointers.set(e.pointerId, {x: e.clientX, y: e.clientY});
         }
+
+        // два пальца — только масштаб, поворот не дёргается
         if (pointers.size >= 2) {
             const [a, b] = pointerPair();
             const d = Math.hypot(a.x - b.x, a.y - b.y);
-            if (pinchDist > 0 && d > 0) radius = clampRadius(radius * (pinchDist / d));
+            if (pinchDist > 0 && d > 0) {
+                radius = clampRadius(radius * Math.pow(pinchDist / d, 0.9));
+            }
             pinchDist = d;
+            tapOk = false;
             return;
         }
-        if (dragging) {
+
+        if (pointers.size === 1 && dragging) {
             const dx = e.clientX - lastX, dy = e.clientY - lastY;
-            if (Math.abs(dx) + Math.abs(dy) > 8) moved = true;
-            theta -= dx * 0.0052;
-            phi = Math.max(0.26, Math.min(1.5, phi - dy * 0.0042));
-            lastX = e.clientX;
-            lastY = e.clientY;
+            if (Math.hypot(e.clientX - tapX, e.clientY - tapY) > 12) tapOk = false;
+            if (dx || dy) {
+                rotateBy(dx, dy);
+                spin = -dx * 0.0018;
+                tiltV = -dy * 0.0015;
+                lastX = e.clientX;
+                lastY = e.clientY;
+            }
             return;
         }
+
+        if (pointers.size) return;
         if (e.pointerType !== 'mouse') return;
 
         const p = pick(e);
@@ -1814,40 +2081,37 @@
         }
     });
 
-    addEventListener('pointerup', e => {
-        const wasDragging = dragging, wasMoved = moved;
+    function endPointer(e) {
+        const had = pointers.has(e.pointerId);
         pointers.delete(e.pointerId);
+
         if (pointers.size === 1) {
             const a = pointerPair()[0];
             lastX = a.x;
             lastY = a.y;
             dragging = true;
+            tapOk = false;
             pinchDist = 0;
             return;
         }
-        if (pointers.size >= 2) return;
+        if (pointers.size >= 2) {
+            pinchDist = 0;
+            return;
+        }
+
         pinchDist = 0;
         dragging = false;
-        if (!wasDragging || wasMoved) return;
 
-        const p = pick(e);
-        if (p && p.kind === 'candle') {
-            showTip(p.id);
-            pinUntil = Date.now() + 6000;
-        } else if (p && p.kind === 'spot') {
-            if (!usedSpots().has(p.spot)) selectSpot(p.spot); else {
-                const c = candleAtSpot(p.spot);
-                if (c) {
-                    showTip(c.note.id);
-                    pinUntil = Date.now() + 6000;
-                }
-            }
-        } else {
-            selectSpot(null);
-            pinUntil = 0;
-            hideTip();
+        const quick = performance.now() - tapTime < 450;
+        const still = Math.hypot(e.clientX - tapX, e.clientY - tapY) < 12;
+        if (had && tapOk && quick && still) {
+            spin = 0;
+            tiltV = 0;
+            tapAt(e.clientX, e.clientY);
         }
-    });
+    }
+
+    addEventListener('pointerup', endPointer);
 
     addEventListener('pointercancel', e => {
         pointers.delete(e.pointerId);
@@ -1887,8 +2151,20 @@
 
     viewEl.addEventListener('wheel', e => {
         e.preventDefault();
-        radius = clampRadius(radius + e.deltaY * 0.02);
+        radius = clampRadius(radius + e.deltaY * 0.022);
     }, {passive: false});
+
+    addEventListener('keydown', e => {
+        if (!formModal.hidden || !adminPanel.hidden || !adminLock.hidden || !$('game').hidden) return;
+        if (e.code === 'ArrowLeft') theta += 0.08;
+        else if (e.code === 'ArrowRight') theta -= 0.08;
+        else if (e.code === 'ArrowUp') phi = Math.max(0.26, phi - 0.06);
+        else if (e.code === 'ArrowDown') phi = Math.min(1.5, phi + 0.06);
+        else if (e.key === '+' || e.key === '=') radius = clampRadius(radius - 2);
+        else if (e.key === '-') radius = clampRadius(radius + 2);
+        else return;
+        e.preventDefault();
+    });
 
     addEventListener('resize', () => {
         camera.aspect = innerWidth / innerHeight;
@@ -1897,6 +2173,18 @@
     });
 
     // ---------- форма / звук / игра ----------
+    function bindCounter(input, el, max) {
+        const upd = () => {
+            el.textContent = input.value.length + ' / ' + max;
+            el.classList.toggle('full', input.value.length >= max);
+        };
+        input.addEventListener('input', upd);
+        upd();
+    }
+
+    bindCounter(nameInput, $('nameCount'), 20);
+    bindCounter(noteInput, $('noteCount'), 280);
+
     function openForm() {
         formModal.hidden = false;
         updateDays();
@@ -1959,7 +2247,15 @@
         const t = tGlobal;
 
         const gameOpen = !$('game').hidden;
-        if (!dragging && pointers.size === 0 && !gameOpen) theta += dt * 0.03;
+        if (!dragging && pointers.size === 0) {
+            theta += spin;
+            phi = Math.max(0.26, Math.min(1.5, phi + tiltV));
+            spin *= 0.94;
+            tiltV *= 0.94;
+            if (Math.abs(spin) < 0.00004) spin = 0;
+            if (Math.abs(tiltV) < 0.00004) tiltV = 0;
+            if (!spin && !tiltV && !gameOpen) theta += dt * 0.03;
+        }
 
         camera.position.set(
             radius * Math.sin(phi) * Math.sin(theta),
@@ -2000,6 +2296,13 @@
 
         wirePulse.forEach(w => {
             w.mat.opacity = w.base * (0.62 + 0.38 * Math.sin(t * w.sp + w.ph));
+        });
+
+        wireFlows.forEach(f => {
+            f.t += dt * f.speed;
+            if (f.t > 1) f.t -= 1;
+            f.s.position.copy(f.curve.getPoint(f.t));
+            f.s.material.opacity = 0.18 + 0.34 * (0.5 + 0.5 * Math.sin(t * 2.2 + f.t * 9));
         });
 
         fireLight.intensity = 0.28 + Math.sin(t * 6.2) * 0.04 + Math.sin(t * 11.7) * 0.025;

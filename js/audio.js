@@ -2,9 +2,16 @@
   const A = window.ALTAR;
   let ctx = null, master = null, bus = null;
   let started = false, loopTimer = null, beat = 0, windGain = null, loopPaused = false;
-  let musicBuffer = null, musicSrc = null, musicGain = null, musicWanted = false, musicFetching = false;
 
   let enabled = localStorage.getItem('altar.muted') !== '1';
+
+  // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
+  const MUSIC = {
+    path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
+    drums: {url: 'audio/ritual-drums.mp3', gain: 0.34, loading: false, failed: false}
+  };
+  const nodes = {};
+  let musicTarget = 'path';
 
   function makeCtx() {
     if (ctx) {
@@ -20,9 +27,6 @@
     bus = ctx.createGain();
     bus.gain.value = 0.9;
     bus.connect(master);
-    musicGain = ctx.createGain();
-    musicGain.gain.value = 0.7;
-    musicGain.connect(bus);
     startWind();
     return ctx;
   }
@@ -42,10 +46,10 @@
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 0.6;
     windGain = ctx.createGain();
-    windGain.gain.value = 0.045;
+    windGain.gain.value = 0.03;
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.07;
-    const lg = ctx.createGain(); lg.gain.value = 0.05;
+    const lg = ctx.createGain(); lg.gain.value = 0.035;
     lfo.connect(lg).connect(windGain.gain);
     src.connect(f).connect(windGain).connect(bus);
     src.start();
@@ -134,7 +138,7 @@
     o.start(t); o.stop(t + 0.08);
   }
 
-  // костяная флейта: синус + дыхание, медленный атака и живое вибрато
+  // костяная флейта: синус + дыхание, медленная атака и живое вибрато
   function flute(freq, dur, vol) {
     if (!ctx || !enabled) return;
     dur = dur || 1.4; vol = vol == null ? 0.06 : vol;
@@ -165,44 +169,62 @@
     o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05); breath.stop(t + dur + 0.05);
   }
 
-  // готовая петля, собранная из тех же примитивных инструментов;
-  // файл лежит локально, без CDN и внешних сервисов
-  function playMusic() {
-    if (!ctx || !musicBuffer || musicSrc || !enabled) return;
-    musicSrc = ctx.createBufferSource();
-    musicSrc.buffer = musicBuffer;
-    musicSrc.loop = true;
-    musicSrc.connect(musicGain);
-    musicSrc.start();
-  }
+  // ---------- готовые треки ----------
 
-  function startMusic() {
-    if (!ctx || !enabled) return;
-    musicWanted = true;
-    if (musicBuffer) {
-      playMusic();
-      return;
-    }
-    if (musicFetching) return;
-    musicFetching = true;
-    fetch('audio/altar-loop.mp3')
+  function ensureTrack(key) {
+    const track = MUSIC[key];
+    if (!ctx || nodes[key] || track.loading || track.failed) return;
+    track.loading = true;
+    fetch(track.url)
       .then(r => {
         if (!r.ok) throw new Error('http');
         return r.arrayBuffer();
       })
-      .then(ab => new Promise((res, rej) => {
-        ctx.decodeAudioData(ab, res, rej);
-      }))
+      .then(ab => new Promise((res, rej) => ctx.decodeAudioData(ab, res, rej)))
       .then(buf => {
-        musicBuffer = buf;
-        if (musicWanted && enabled) playMusic();
+        const gain = ctx.createGain();
+        gain.gain.value = 0;
+        gain.connect(bus);
+        const src = ctx.createBufferSource();
+        src.buffer = buf;
+        src.loop = true;
+        src.connect(gain);
+        src.start();
+        nodes[key] = {gain, src, buffer: buf};
+        applyMix(true);
       })
       .catch(() => {
+        track.failed = true;
         startLoop();
       })
       .finally(() => {
-        musicFetching = false;
+        track.loading = false;
       });
+  }
+
+  function applyMix(immediate) {
+    if (!ctx) return;
+    Object.keys(MUSIC).forEach(key => {
+      const n = nodes[key];
+      if (!n) return;
+      const want = key === musicTarget && enabled;
+      const target = want ? MUSIC[key].gain : 0.0001;
+      const now = ctx.currentTime;
+      n.gain.gain.cancelScheduledValues(now);
+      if (immediate) {
+        n.gain.gain.setTargetAtTime(target, now, 1.6);
+      } else {
+        n.gain.gain.setTargetAtTime(target, now, want ? 1.1 : 0.6);
+      }
+    });
+  }
+
+  function setTrack(name) {
+    musicTarget = name;
+    if (!ctx || !enabled) return;
+    ensureTrack(name);
+    if (name === 'drums') ensureTrack('path');
+    applyMix(false);
   }
 
   const PENTA = [174.6, 196, 220, 261.6, 293.7];
@@ -213,13 +235,11 @@
     loopTimer = setInterval(() => {
       if (!ctx || !enabled || document.hidden || loopPaused) return;
       const b = beat % 16;
-      if (b === 0 || b === 8) drum(0.14, 1);
-      else if (b === 4 || b === 12) drum(0.07, 1.5);
-      else if (b === 6 || b === 14) drum(0.05, 2);
-      if (b % 2 === 1) rattle(0.018);
-      if (b === 6 || b === 14) rattle(0.038);
-      if (b === 0 && Math.random() < 0.7) {
-        flute(PENTA[(Math.random() * PENTA.length) | 0], 1.7, 0.035);
+      if (b === 0 || b === 8) drum(0.13, 1);
+      else if (b === 4 || b === 12) drum(0.06, 1.5);
+      if (b % 2 === 1) rattle(0.016);
+      if (b === 0 && Math.random() < 0.6) {
+        flute(PENTA[(Math.random() * PENTA.length) | 0], 1.7, 0.03);
       }
       beat++;
     }, 700);
@@ -228,8 +248,10 @@
   function start() {
     if (!enabled) return;
     if (!makeCtx()) return;
-    startMusic();
     started = true;
+    ensureTrack('path');
+    ensureTrack('drums');
+    setTrack(musicTarget);
   }
 
   function toggle() {
@@ -237,7 +259,8 @@
     localStorage.setItem('altar.muted', enabled ? '0' : '1');
     if (enabled) {
       start();
-      if (master && ctx) master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.25);
+      if (master && ctx) master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.3);
+      applyMix(false);
     } else if (master && ctx) {
       master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
     }
@@ -251,9 +274,7 @@
     drum, rattle, tick, flute,
     gameMode(on) {
       loopPaused = !!on;
-      if (musicGain && ctx) {
-        musicGain.gain.linearRampToValueAtTime(on ? 0.16 : 0.7, ctx.currentTime + 0.35);
-      }
+      setTrack(on ? 'drums' : 'path');
     },
     suspend() { if (master && ctx) master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.2); },
     resume() { if (master && ctx && enabled) master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.2); }
@@ -265,6 +286,6 @@
     window.removeEventListener('pointerdown', firstGesture);
     window.removeEventListener('keydown', firstGesture);
   }
-  window.addEventListener('pointerdown', firstGesture, { once: false });
-  window.addEventListener('keydown', firstGesture, { once: false });
+  window.addEventListener('pointerdown', firstGesture);
+  window.addEventListener('keydown', firstGesture);
 })();
