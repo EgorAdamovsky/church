@@ -953,14 +953,6 @@
         blending: THREE.AdditiveBlending, depthWrite: false
     })));
 
-    const shadowBlob = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: A.radialTexture([[0, 'rgba(0,0,0,.55)'], [0.6, 'rgba(0,0,0,.25)'], [1, 'rgba(0,0,0,0)']]),
-        transparent: true, depthWrite: false, fog: false
-    }));
-    shadowBlob.scale.set(16, 16, 1);
-    shadowBlob.position.y = -1.75;
-    scene.add(shadowBlob);
-
     // ---------- свечки ----------
     const candles = new Map();
 
