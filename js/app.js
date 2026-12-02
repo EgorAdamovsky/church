@@ -5,6 +5,12 @@
     const BASE_DAYS = 7;
     const MAX_LIGHT = 8;
 
+    // админка: в коде только соль и хеш пароля
+    const ADMIN_SALT = 'qaMyp297RO/yd3OH5ub4Uw==';
+    const ADMIN_HASH = 'TdTEWTZ9rDdBr/m0J/QdV93v6oGJA4SBhI9ddb9j1Hs=';
+    const ADMIN_KEY = 'altar.admin';
+    const ADMIN_ITER = 210000;
+
     const MIN_DAYS = 3;
     const FREE_DAYS = 7;
     const MAX_DAYS = 30;
@@ -55,6 +61,15 @@
     const spiritCount = $('spiritCount');
     const flashEl = $('flash');
     const soundBtn = $('sound');
+    const adminEntry = $('adminEntry');
+    const adminLock = $('adminLock');
+    const adminLockCard = $('adminLockCard');
+    const adminPass = $('adminPass');
+    const adminErr = $('adminErr');
+    const adminOpen = $('adminOpen');
+    const adminPanel = $('adminPanel');
+    const admList = $('admList');
+    const admStats = $('admStats');
 
     // ---------- духи ----------
     function getSpirits() {
@@ -1109,6 +1124,252 @@
         }
     }
 
+    // ---------- хранилище ----------
+    function adminUnlocked() {
+        try {
+            return localStorage.getItem(ADMIN_KEY) === ADMIN_HASH;
+        } catch (_) {
+            return false;
+        }
+    }
+
+    function b64ToBytes(b64) {
+        const bin = atob(b64);
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+    }
+
+    function bytesToB64(buf) {
+        const a = new Uint8Array(buf);
+        let s = '';
+        for (let i = 0; i < a.length; i++) s += String.fromCharCode(a[i]);
+        return btoa(s);
+    }
+
+    function openAdminLock() {
+        adminPanel.hidden = true;
+        adminLock.hidden = false;
+        adminErr.textContent = '';
+        adminPass.value = '';
+        setTimeout(() => adminPass.focus(), 30);
+    }
+
+    function closeAdminLock() {
+        adminLock.hidden = true;
+        adminPass.value = '';
+        adminErr.textContent = '';
+    }
+
+    function closeAdminPanel() {
+        adminPanel.hidden = true;
+        resetArmed();
+    }
+
+    function requestAdmin() {
+        if (adminUnlocked()) openAdminPanel(); else openAdminLock();
+    }
+
+    async function adminTryUnlock(e) {
+        e.preventDefault();
+        const pass = adminPass.value.trim();
+        if (!pass) {
+            adminErr.textContent = 'введи пароль';
+            return;
+        }
+        if (!(window.crypto && crypto.subtle)) {
+            adminErr.textContent = 'браузер не умеет проверять пароль';
+            return;
+        }
+        adminOpen.disabled = true;
+        adminErr.textContent = 'проверяю…';
+        try {
+            const key = await crypto.subtle.importKey(
+                'raw', new TextEncoder().encode(pass), 'PBKDF2', false, ['deriveBits']
+            );
+            const bits = await crypto.subtle.deriveBits({
+                name: 'PBKDF2', salt: b64ToBytes(ADMIN_SALT),
+                iterations: ADMIN_ITER, hash: 'SHA-256'
+            }, key, 256);
+            if (bytesToB64(bits) === ADMIN_HASH) {
+                try {
+                    localStorage.setItem(ADMIN_KEY, ADMIN_HASH);
+                } catch (_) {
+                }
+                adminPass.value = '';
+                openAdminPanel();
+            } else {
+                adminErr.textContent = 'неверный пароль';
+                adminPass.select();
+            }
+        } catch (_) {
+            adminErr.textContent = 'не удалось проверить пароль';
+        } finally {
+            adminOpen.disabled = false;
+        }
+    }
+
+    function adminLogout() {
+        try {
+            localStorage.removeItem(ADMIN_KEY);
+        } catch (_) {
+        }
+        closeAdminPanel();
+        flash('доступ закрыт');
+    }
+
+    function admDate(ms) {
+        if (!isFinite(ms)) return 'дата неизвестна';
+        return new Date(ms).toLocaleString('ru-RU', {
+            day: '2-digit', month: '2-digit', year: 'numeric',
+            hour: '2-digit', minute: '2-digit'
+        });
+    }
+
+    function admLeft(ms) {
+        if (ms >= DAY) return Math.floor(ms / DAY) + ' дн.';
+        if (ms >= 3600000) return Math.floor(ms / 3600000) + ' ч.';
+        if (ms >= 60000) return Math.floor(ms / 60000) + ' мин.';
+        return 'меньше минуты';
+    }
+
+    let adminBusy = false;
+    let armed = null;
+    let armedTimer = 0;
+
+    function resetArmed() {
+        clearTimeout(armedTimer);
+        if (armed && armed.btn) {
+            armed.btn.classList.remove('arm');
+            armed.btn.textContent = 'удалить';
+            armed.btn.disabled = false;
+        }
+        armed = null;
+    }
+
+    function armDelete(id, btn) {
+        if (armed && armed.id === id) {
+            resetArmed();
+            deleteAdminNote(id, btn);
+            return;
+        }
+        resetArmed();
+        armed = {id, btn};
+        btn.classList.add('arm');
+        btn.textContent = 'точно?';
+        armedTimer = setTimeout(resetArmed, 3000);
+    }
+
+    async function deleteAdminNote(id, btn) {
+        btn.disabled = true;
+        btn.textContent = 'удаляю…';
+        try {
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            if (!r.ok) throw new Error('http');
+            removeCandle(id);
+            flash('запись удалена');
+            renderAdmin();
+        } catch (_) {
+            btn.disabled = false;
+            btn.textContent = 'удалить';
+            flash('не удалось удалить');
+        }
+    }
+
+    async function renderAdmin() {
+        if (adminBusy) return;
+        adminBusy = true;
+        resetArmed();
+        admList.innerHTML = '<div id="admEmpty">загрузка…</div>';
+        try {
+            const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
+            if (!r.ok) throw new Error('http');
+            const data = (await r.json()) || {};
+            const now = Date.now();
+            const rows = Object.keys(data).map(id => {
+                const n = data[id] || {};
+                const raw = Number(n.days);
+                const days = isFinite(raw) && raw >= MIN_DAYS && raw <= MAX_DAYS ? Math.round(raw) : BASE_DAYS;
+                const createdAt = Number(n.createdAt);
+                const valid = isFinite(createdAt);
+                const name = (typeof n.name === 'string' && n.name.trim()) ? n.name.trim().slice(0, 20) : 'аноним';
+                const text = typeof n.text === 'string' ? n.text : '';
+                return {
+                    id, name, text, days, createdAt,
+                    spot: Number.isInteger(n.spot) ? n.spot : -1,
+                    active: valid && now - createdAt < days * DAY,
+                    remain: valid ? createdAt + days * DAY - now : 0,
+                    hidden: unclean(name, text)
+                };
+            }).sort((a, b) => (Number(b.active) - Number(a.active)) || (b.createdAt - a.createdAt));
+
+            const activeCount = rows.filter(x => x.active).length;
+            const hiddenCount = rows.filter(x => x.hidden).length;
+            admStats.textContent = 'всего ' + rows.length
+                + ' · горят ' + activeCount
+                + ' · архив ' + (rows.length - activeCount)
+                + (hiddenCount ? ' · скрыто ' + hiddenCount : '');
+
+            admList.innerHTML = '';
+            if (!rows.length) {
+                admList.innerHTML = '<div id="admEmpty">записей нет</div>';
+                return;
+            }
+
+            rows.forEach(row => {
+                const wrap = document.createElement('div');
+                wrap.className = 'admRow' + (row.active ? '' : ' arch');
+
+                const body = document.createElement('div');
+                body.className = 'admBody';
+
+                const head = document.createElement('div');
+                head.className = 'admHead';
+                const nm = document.createElement('b');
+                nm.className = 'admName';
+                nm.textContent = row.hidden ? 'скрыто фильтром' : row.name;
+                const st = document.createElement('span');
+                st.className = 'admState';
+                st.textContent = row.active ? 'горит · ' + admLeft(row.remain) : 'архив';
+                head.append(nm, st);
+
+                const tx = document.createElement('div');
+                tx.className = 'admText';
+                tx.textContent = row.hidden ? 'запись не показывается на алтаре' : (row.text || '—');
+
+                const mt = document.createElement('div');
+                mt.className = 'admMeta';
+                const place = row.active
+                    ? (row.spot >= 0 && SPOTS[row.spot]
+                        ? ZONES[SPOTS[row.spot].zone].name + ' · место #' + (row.spot + 1)
+                        : 'свободное место')
+                    : 'место освобождено';
+                mt.textContent = place + ' · ' + admDate(row.createdAt) + ' · ' + row.days + ' дн.';
+
+                body.append(head, tx, mt);
+
+                const del = document.createElement('button');
+                del.type = 'button';
+                del.className = 'admDel';
+                del.textContent = 'удалить';
+                del.addEventListener('click', () => armDelete(row.id, del));
+
+                wrap.append(body, del);
+                admList.append(wrap);
+            });
+        } catch (_) {
+            admList.innerHTML = '<div id="admEmpty">не удалось загрузить записи</div>';
+        } finally {
+            adminBusy = false;
+        }
+    }
+
+    function openAdminPanel() {
+        adminLock.hidden = true;
+        adminPanel.hidden = false;
+        renderAdmin();
+    }
+
     // ---------- подсказка ----------
     let activeId = null, pinUntil = 0;
 
@@ -1389,6 +1650,14 @@
 
     addEventListener('keydown', e => {
         if (e.key !== 'Escape') return;
+        if (!adminPanel.hidden) {
+            closeAdminPanel();
+            return;
+        }
+        if (!adminLock.hidden) {
+            closeAdminLock();
+            return;
+        }
         if (!formModal.hidden) {
             closeForm();
             return;
@@ -1398,6 +1667,13 @@
         hideTip();
         noteInput.blur();
         nameInput.blur();
+    });
+
+    addEventListener('keydown', e => {
+        if (e.ctrlKey && e.altKey && e.code === 'KeyA') {
+            e.preventDefault();
+            requestAdmin();
+        }
     });
 
     renderer.domElement.addEventListener('wheel', e => {
@@ -1427,6 +1703,23 @@
     formModal.addEventListener('pointerdown', e => {
         if (e.target === formModal) closeForm();
     });
+
+    adminEntry.addEventListener('click', requestAdmin);
+    adminLockCard.addEventListener('submit', adminTryUnlock);
+    $('adminLockClose').addEventListener('click', closeAdminLock);
+    $('adminClose').addEventListener('click', closeAdminPanel);
+    $('adminLogout').addEventListener('click', adminLogout);
+    adminLock.addEventListener('pointerdown', e => {
+        if (e.target === adminLock) closeAdminLock();
+    });
+
+    if (location.hash === '#admin') {
+        try {
+            history.replaceState(null, '', location.pathname + location.search);
+        } catch (_) {
+        }
+        requestAdmin();
+    }
 
     function paintSound() {
         const on = A.audio && A.audio.enabled;

@@ -4,11 +4,12 @@
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
     <title>Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=42"/>
+    <link rel="stylesheet" href="css/style.css?v=43"/>
 </head>
 <body>
 <div id="scene"></div>
 <button id="sound" type="button" aria-label="Звук" title="звук">♪</button>
+<button id="adminEntry" type="button" aria-label="Хранилище" title="хранилище">⚙</button>
 <div id="tip"><span id="who"></span><span id="what"></span><span id="tipBurn"></span></div>
 
 <button id="startForm" type="button">
@@ -46,6 +47,28 @@
     </form>
 </div>
 
+<div id="adminLock" hidden>
+    <form id="adminLockCard" class="leather" autocomplete="off">
+        <button id="adminLockClose" type="button" aria-label="Закрыть">×</button>
+        <div class="admTitle">хранилище</div>
+        <label>пароль<input id="adminPass" type="password" autocomplete="current-password" placeholder="только для хозяина"/></label>
+        <div id="adminErr"></div>
+        <button id="adminOpen" type="submit">открыть</button>
+    </form>
+</div>
+
+<div id="adminPanel" hidden>
+    <div id="adminCard" class="leather">
+        <button id="adminClose" type="button" aria-label="Закрыть">×</button>
+        <div class="admTitle">хранилище записей</div>
+        <div id="admTopRow">
+            <div id="admStats"></div>
+            <button id="adminLogout" type="button">закрыть доступ</button>
+        </div>
+        <div id="admList"></div>
+    </div>
+</div>
+
 <div id="flash"></div>
 
 <div id="game" hidden>
@@ -61,10 +84,10 @@
     </div>
 </div>
 
-<script src="vendor/three.min.js?v=42"></script>
-<script src="js/gen.js?v=42"></script>
-<script src="js/audio.js?v=42"></script>
-<script src="js/game.js?v=42"></script>
-<script src="js/app.js?v=42"></script>
+<script src="vendor/three.min.js?v=43"></script>
+<script src="js/gen.js?v=43"></script>
+<script src="js/audio.js?v=43"></script>
+<script src="js/game.js?v=43"></script>
+<script src="js/app.js?v=43"></script>
 </body>
 </html>

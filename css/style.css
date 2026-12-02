@@ -65,6 +65,27 @@ body::after {
     color: rgba(242, 234, 217, .24);
 }
 
+#adminEntry {
+    position: fixed;
+    right: 24px;
+    bottom: 26px;
+    z-index: 5;
+    width: 36px;
+    height: 36px;
+    border: 1px solid rgba(242, 234, 217, .12);
+    border-radius: 50%;
+    background: rgba(12, 10, 8, .4);
+    color: rgba(242, 234, 217, .28);
+    font: inherit;
+    font-size: 15px;
+    cursor: pointer;
+}
+
+#adminEntry:hover {
+    color: #ffc383;
+    border-color: rgba(255, 195, 131, .55);
+}
+
 #startForm {
     position: fixed;
     left: 50%;
@@ -402,6 +423,214 @@ body::after {
     cursor: pointer;
 }
 
+#adminLock, #adminPanel {
+    position: fixed;
+    inset: 0;
+    z-index: 40;
+    display: grid;
+    place-items: center;
+    background: rgba(3, 3, 6, .94);
+}
+
+#adminLock[hidden], #adminPanel[hidden] {
+    display: none;
+}
+
+#adminLockCard {
+    width: min(430px, calc(100% - 24px));
+    padding: 30px 32px 28px;
+}
+
+#adminCard {
+    width: min(920px, calc(100% - 20px));
+    max-height: calc(100% - 24px);
+    padding: 26px 26px 20px;
+    display: flex;
+    flex-direction: column;
+}
+
+.admTitle {
+    margin-bottom: 18px;
+    font-size: 20px;
+    letter-spacing: .16em;
+    text-transform: uppercase;
+    color: #ffc383;
+}
+
+#adminLockClose, #adminClose {
+    position: absolute;
+    top: 8px;
+    right: 16px;
+    z-index: 3;
+    border: 0;
+    background: transparent;
+    color: #c69a67;
+    font: inherit;
+    font-size: 26px;
+    cursor: pointer;
+}
+
+#adminLockCard label {
+    display: block;
+    font-size: 14px;
+    color: #d2a677;
+    letter-spacing: .08em;
+}
+
+#adminPass {
+    display: block;
+    width: 100%;
+    margin-top: 7px;
+    padding: 11px 12px;
+    border: 1px solid #6b4524;
+    background: rgba(9, 7, 5, .72);
+    color: #f5e3c4;
+    font: inherit;
+    font-size: 17px;
+    outline: none;
+}
+
+#adminPass:focus {
+    border-color: #ffb464;
+}
+
+#adminErr {
+    min-height: 22px;
+    margin-top: 7px;
+    color: #ff9b7a;
+    font-size: 13px;
+}
+
+#adminOpen {
+    border: 1px solid #ffc383;
+    background: #b37032;
+    color: #140c05;
+    font: inherit;
+    font-size: 15px;
+    padding: 10px 20px;
+    cursor: pointer;
+}
+
+#adminOpen:hover {
+    background: #ffc383;
+}
+
+#admTopRow {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px dashed #6b4524;
+    font-size: 13px;
+    color: #d2a677;
+}
+
+#adminLogout {
+    border: 0;
+    background: transparent;
+    color: #d2a677;
+    font: inherit;
+    font-size: 13px;
+    text-decoration: underline dotted;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#admList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    min-height: 0;
+    padding-right: 5px;
+}
+
+.admRow {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 14px;
+    border: 1px solid #4b321b;
+    background: rgba(8, 6, 4, .62);
+}
+
+.admRow.arch {
+    opacity: .72;
+}
+
+.admBody {
+    flex: 1;
+    min-width: 0;
+}
+
+.admHead {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    margin-bottom: 5px;
+}
+
+.admName {
+    color: #ffd19a;
+    font-size: 15px;
+    word-break: break-word;
+}
+
+.admState {
+    color: #9fd0c9;
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    white-space: nowrap;
+}
+
+.admRow.arch .admState {
+    color: #bda07c;
+}
+
+.admText {
+    color: #ead7b8;
+    font-size: 14px;
+    line-height: 1.5;
+    white-space: pre-wrap;
+    word-break: break-word;
+}
+
+.admMeta {
+    margin-top: 7px;
+    color: #9a7a55;
+    font-size: 12px;
+}
+
+.admDel {
+    align-self: center;
+    flex: 0 0 auto;
+    padding: 8px 11px;
+    border: 1px solid #7d3b2a;
+    background: rgba(50, 15, 10, .5);
+    color: #ffb39a;
+    font: inherit;
+    font-size: 13px;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+.admDel:hover,
+.admDel.arm {
+    border-color: #ff9b7a;
+    background: #a13f27;
+    color: #fff;
+}
+
+#admEmpty {
+    padding: 24px 4px;
+    color: #9a7a55;
+    font-size: 14px;
+}
+
 @media (max-width: 700px) {
     #panel {
         padding: 26px 22px 24px;
@@ -423,6 +652,33 @@ body::after {
     #sound {
         top: 14px;
         right: 14px;
+    }
+
+    #adminEntry {
+        right: 14px;
+        bottom: 78px;
+    }
+
+    #adminCard {
+        padding: 22px 16px 16px;
+    }
+
+    #adminLockCard {
+        padding: 26px 20px 22px;
+    }
+
+    .admRow {
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 9px;
+    }
+
+    .admDel {
+        align-self: flex-end;
+    }
+
+    .admTitle {
+        font-size: 17px;
     }
 
     #gHint {
