@@ -19,7 +19,7 @@
     const BEAT = 540;
     const DRUM_X = CX - 118, DRUM_Y = HIPS - 132, DRUM_R = 56;
     const RING_X = CX, RING_Y = HIPS - 92;
-    const HIT_R = 60;
+    const HIT_R = 62;
 
     // знаки рун: только ломаные линии
     const GLYPHS = [
@@ -44,7 +44,7 @@
     let runes = [], bits = [], rings = [];
     let startedAt = 0, spawnAt = 0, lastTap = -9999;
     let hitAt = -9999, bankAt = -9999;
-    let raf = 0, lastFrame = 0;
+    let raf = 0, lastFrame = 0, lastBeat = -1;
 
     function paintStats() {
         scoreEl.textContent = String(score);
@@ -98,7 +98,7 @@
         if (score > 0) {
             banked += score;
             if (A.addSpirits) A.addSpirits(score);
-            if (A.audio) A.audio.drum(0.32, 1.05);
+            if (A.audio) { A.audio.drum(0.32, 1.05); A.audio.rattle(0.06); }
             score = 0;
         }
         combo = 0;
@@ -141,8 +141,18 @@
 
     function spawn(now) {
         const d = difficulty(now);
-        const ang = Math.random() * Math.PI * 2;
-        const rad = 148 + Math.random() * 74;
+        let ang = Math.random() * Math.PI * 2;
+        let rad = 160 + Math.random() * 78;
+        for (let _t = 0; _t < 18; _t++) {
+            const _p = {x: RING_X + Math.cos(ang) * rad, y: RING_Y + Math.sin(ang) * rad * 0.62};
+            if (!(_p.y > 150 && Math.abs(_p.x - CX) < 150)) break;
+            ang = Math.random() * Math.PI * 2;
+            rad = 160 + Math.random() * 78;
+        }
+        if (Math.abs((RING_X + Math.cos(ang) * rad) - CX) < 150 && (RING_Y + Math.sin(ang) * rad * 0.62) > 150) {
+            ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
+            rad = 170 + Math.random() * 60;
+        }
         runes.push({
             ang, rad,
             born: now,
@@ -151,9 +161,17 @@
             rot: (Math.random() - 0.5) * 0.4
         });
         if (Math.random() < 0.16 + Math.min(0.22, (now - startedAt) / 70000)) {
+            let ang2 = ang + 1.5 + Math.random() * 1.3;
+            let rad2 = 158 + Math.random() * 74;
+            for (let _t = 0; _t < 18; _t++) {
+                const _p = {x: RING_X + Math.cos(ang2) * rad2, y: RING_Y + Math.sin(ang2) * rad2 * 0.62};
+                if (!(_p.y > 150 && Math.abs(_p.x - CX) < 150)) break;
+                ang2 = Math.random() * Math.PI * 2;
+                rad2 = 158 + Math.random() * 74;
+            }
             runes.push({
-                ang: ang + 1.5 + Math.random() * 1.3,
-                rad: 150 + Math.random() * 70,
+                ang: ang2,
+                rad: rad2,
                 born: now + 130,
                 life: d.life,
                 glyph: (Math.random() * GLYPHS.length) | 0,
@@ -223,6 +241,16 @@
         raf = requestAnimationFrame(loop);
         const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
         lastFrame = now;
+
+        const bi = Math.floor(now / BEAT);
+        if (bi !== lastBeat && mode === 'play') {
+            lastBeat = bi;
+            if (A.audio) {
+                A.audio.drum(0.06, 1.35);
+                if (bi % 4 === 0) A.audio.drum(0.13, 1);
+                if (bi % 2 === 1) A.audio.rattle(0.03);
+            }
+        }
 
         if (mode === 'play') {
             const d = difficulty(now);
@@ -644,6 +672,8 @@
         if (A.audio) A.audio.tick(0.05);
         startRun();
     });
+    bankBtn.addEventListener('click', () => { if (A.audio) A.audio.tick(0.05); });
+    closeBtn.addEventListener('click', () => { if (A.audio) A.audio.tick(0.05); });
     bankBtn.addEventListener('click', bank);
     closeBtn.addEventListener('click', close);
 

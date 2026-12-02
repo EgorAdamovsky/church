@@ -622,22 +622,76 @@
         return {x: x * k, z: z * k};
     }
 
-    (function body() {
-        const geo = new THREE.CylinderGeometry(5.5, 6.25, 2.78, 48, 4, true);
-        const p = geo.attributes.position;
-        for (let i = 0; i < p.count; i++) {
-            const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
-            const k = 1 + rimShift(x, y, z);
-            const nx = x * k, nz = z * k;
-            p.setX(i, nx);
-            p.setZ(i, nz);
-            if (y > 1.3) p.setY(i, 1.60 + topY(nx, nz));
+    // ---------- основание: камень стоит на грубом постаменте, а не утопает в плите ----------
+    (function plinth() {
+        const geo = new THREE.CylinderGeometry(6.45, 6.82, 0.58, 96, 3);
+        const pp = geo.attributes.position;
+        for (let i = 0; i < pp.count; i++) {
+            const x = pp.getX(i), y = pp.getY(i), z = pp.getZ(i);
+            const a = Math.atan2(z, x);
+            const n = A.noise3(Math.cos(a) * 2.4, y * 3.1 + 4.2, Math.sin(a) * 2.4);
+            const k = 1 + n * 0.06;
+            pp.setX(i, x * k);
+            pp.setZ(i, z * k);
+            if (y > 0.05) pp.setY(i, y + A.noise3(x * 0.7, 2.4, z * 0.7) * 0.05);
         }
         geo.computeVertexNormals();
-        const m = new THREE.Mesh(geo, rockMat);
-        m.position.y = -1.60;
+        const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+            color: 0x2a251e, roughness: 1, metalness: 0.02, flatShading: true
+        }));
+        m.position.y = -2.22;
         altar.add(m);
     })();
+
+    const FILLET = 0.26;
+    const BODY_BOTTOM = -1.95;
+    const BODY_TOP = 0;
+    const WALL_TOP = BODY_TOP - FILLET;
+
+    function bodyRadius(y) {
+        if (y >= WALL_TOP) {
+            const d = Math.max(0, Math.min(FILLET, y - WALL_TOP));
+            const q = FILLET - d;
+            return 5.5 - FILLET + Math.sqrt(Math.max(0, FILLET * FILLET - q * q));
+        }
+        const t = (y - BODY_BOTTOM) / (WALL_TOP - BODY_BOTTOM);
+        return 6.26 + (5.5 - FILLET - 6.26) * t;
+    }
+
+    (function body() {
+        const SEG = 128;
+        const heights = [];
+        for (let i = 0; i < 9; i++) heights.push(BODY_BOTTOM + (WALL_TOP - BODY_BOTTOM) * (i / 8));
+        for (let i = 1; i <= 7; i++) heights.push(WALL_TOP + Math.sin((i / 7) * Math.PI / 2) * FILLET);
+
+        const pos = [], idx = [];
+        heights.forEach((h, j) => {
+            const r = bodyRadius(h);
+            for (let i = 0; i <= SEG; i++) {
+                const ang = (i / SEG) * Math.PI * 2;
+                const x0 = Math.cos(ang) * r, z0 = Math.sin(ang) * r;
+                const k = 1 + rimShift(x0, h, z0);
+                const x = x0 * k, z = z0 * k;
+                const dish = topY(x, z) * Math.min(1, Math.max(0, (h - (WALL_TOP - 0.45)) / 0.45));
+                pos.push(x, h + dish, z);
+            }
+        });
+        for (let j = 0; j < heights.length - 1; j++) {
+            for (let i = 0; i < SEG; i++) {
+                const a = j * (SEG + 1) + i;
+                const b = a + 1;
+                const c = a + SEG + 1;
+                const d = c + 1;
+                idx.push(a, c, b, b, c, d);
+            }
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setIndex(idx);
+        geo.computeVertexNormals();
+        altar.add(new THREE.Mesh(geo, rockMat));
+    })();
+
 
     (function cap() {
         const geo = new THREE.RingGeometry(0.001, 1, 128, 32);
@@ -673,57 +727,6 @@
         geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
         altar.add(new THREE.Mesh(geo, capMat));
 
-    })();
-
-    // ---------- мелкие камни на алтаре ----------
-    (function altarPebbles() {
-        const rr = A.mulberry32(441);
-        const mats = [0x3b342c, 0x332d26, 0x453d33, 0x2c2721].map(c =>
-            new THREE.MeshStandardMaterial({color: c, roughness: 1, metalness: 0.02, flatShading: true})
-        );
-        const geos = [
-            new THREE.DodecahedronGeometry(1, 0),
-            new THREE.IcosahedronGeometry(1, 0),
-            new THREE.OctahedronGeometry(1, 0)
-        ];
-
-        function freeSpot(x, z) {
-            for (let i = 0; i < SPOTS.length; i++) {
-                const s = SPOTS[i];
-                if (Math.hypot(x - s.x, z - s.z) < 0.6 * s.s + 0.3) return false;
-            }
-            return true;
-        }
-
-        // камешки лежат на самом камне, между выемками
-        let placed = 0;
-        for (let guard = 0; guard < 1600 && placed < 88; guard++) {
-            const a = rr() * Math.PI * 2;
-            const r = rr() < 0.74 ? 3.5 + rr() * 1.72 : 1.35 + rr() * 2.1;
-            const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            if (!freeSpot(x, z)) continue;
-            const m = new THREE.Mesh(geos[(rr() * 3) | 0], mats[(rr() * 4) | 0]);
-            const s = 0.05 + Math.pow(rr(), 2.1) * 0.16;
-            m.scale.set(s * (0.85 + rr() * 0.6), s * (0.5 + rr() * 0.5), s * (0.85 + rr() * 0.55));
-            m.position.set(x, surfaceY(x, z) + s * 0.28, z);
-            m.rotation.set(rr() * 6.28, rr() * 6.28, rr() * 6.28);
-            altar.add(m);
-            placed++;
-        }
-
-        // и по кромке, чтобы край не выглядел отлитым
-        for (let i = 0; i < 32; i++) {
-            const a = rr() * Math.PI * 2;
-            const e = edgeXZ(a);
-            const k = 0.972 + rr() * 0.045;
-            const x = e.x * k, z = e.z * k;
-            const m = new THREE.Mesh(geos[(rr() * 3) | 0], mats[(rr() * 4) | 0]);
-            const s = 0.055 + rr() * 0.115;
-            m.scale.set(s, s * (0.55 + rr() * 0.4), s * (0.8 + rr() * 0.5));
-            m.position.set(x, topY(x, z) - 0.01, z);
-            m.rotation.set(rr() * 6.28, rr() * 6.28, rr() * 6.28);
-            altar.add(m);
-        }
     })();
 
     // ---------- возвышенность: каменные ярусы вокруг алтаря ----------
@@ -782,7 +785,7 @@
         const pos = [], nor = [], idx = [];
         for (let i = 0; i <= segs; i++) {
             const t = i / segs;
-            const w = 0.055 * (1 - t * 0.85);
+            const w = 0.072 * (1 - t * 0.82);
             const bend = 0.17 * t * t;
             pos.push(-w, t, bend, w, t, bend);
             nor.push(0, 1, 0, 0, 1, 0);
@@ -810,13 +813,15 @@
                     'vec3 transformed = vec3(position);',
                     '#ifdef USE_INSTANCING',
                     '  vec3 ip = instanceMatrix[3].xyz;',
-                    '  float ph = ip.x * 0.52 + ip.z * 0.41;',
+                    '  float ph = ip.x * 0.31 + ip.z * 0.23;',
+                    '  float wave = sin(uTime * 0.72 - ip.x * 0.085 - ip.z * 0.062);',
+                    '  float wave2 = sin(uTime * 1.55 - ip.x * 0.14 + ip.z * 0.11);',
                     '  float bend = clamp(transformed.y, 0.0, 1.0);',
                     '  bend *= bend;',
-                    '  float gust = 0.55 + 0.45 * sin(uTime * 0.41 + ip.x * 0.05 + ip.z * 0.031);',
-                    '  float sway = sin(uTime * 1.5 + ph) * 0.55 + sin(uTime * 2.9 + ph * 1.7) * 0.28;',
-                    '  transformed.x += sway * bend * 0.36 * gust;',
-                    '  transformed.z += cos(uTime * 1.1 + ph * 0.8) * bend * 0.16 * gust;',
+                    '  float gust = 0.55 + 0.45 * wave;',
+                    '  float sway = wave * 0.72 + wave2 * 0.26;',
+                    '  transformed.x += sway * bend * 0.42 * gust;',
+                    '  transformed.z += (wave * 0.48 + sin(uTime * 1.2 - ip.z * 0.1) * 0.32) * bend * 0.22 * gust;',
                     '#endif'
                 ].join('\n')
             );
@@ -827,7 +832,7 @@
 
     const grassGeo = bladeGeometry();
     const grassMat = grassMaterial();
-    const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.42 : 1;
+// grassDense переопределён ниже
 
     function sowGrass(count, rMin, rMax, colors, sMin, sMax, seed) {
         const n = Math.round(count * grassDense);
@@ -849,6 +854,7 @@
             m.compose(pos, q, scl);
             mesh.setMatrixAt(i, m);
             col.setHex(colors[(rr() * colors.length) | 0]);
+            col.multiplyScalar(0.88 + rr() * 0.24);
             mesh.setColorAt(i, col);
         }
         mesh.instanceMatrix.needsUpdate = true;
@@ -856,10 +862,11 @@
         scene.add(mesh);
     }
 
-    const GRASS_TONES = [0x0a1a10, 0x0e2216, 0x08150d, 0x12291a, 0x0b1c12, 0x061009];
-    sowGrass(15000, 11.25, 30, GRASS_TONES, 0.5, 1.25, 3210);
-    sowGrass(11000, 28, 62, GRASS_TONES, 0.55, 1.35, 8842);
-    sowGrass(6500, 60, 108, GRASS_TONES, 0.6, 1.4, 5519);
+    const GRASS_TONES = [0x13281a, 0x122617, 0x152b1d, 0x112416, 0x142a1c, 0x102215];
+    const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.5 : 1;
+    sowGrass(26000, 11.2, 42, GRASS_TONES, 0.62, 0.98, 3210);
+    sowGrass(20000, 34, 78, GRASS_TONES, 0.68, 1.05, 8842);
+    sowGrass(12000, 66, 124, GRASS_TONES, 0.74, 1.16, 5519);
 
     // ---------- выемки ----------
     const socketMeshes = [];
@@ -1084,7 +1091,9 @@
 
         function socket(angle, warm) {
             const y = -1.16;
-            const r = 5.5 + 0.75 * ((-0.21 - y) / 2.78) + 0.03;
+            const rBody = bodyRadius(y);
+            const rim = 1 + rimShift(Math.cos(angle) * rBody, y, Math.sin(angle) * rBody);
+            const r = rBody * rim - 0.02;
             const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
             const g = new THREE.Group();
             g.position.set(dir.x * r, y, dir.z * r);
@@ -1136,37 +1145,75 @@
             halo.scale.set(1.7, 1.7, 1);
             g.add(halo);
 
+            const collar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.13, 0.34, 12, 1, true), plateMat);
+            collar.position.y = 0.29;
+            g.add(collar);
+
             wirePulse.push({mat: ringMat, base: 0.92, ph: rr() * 6.28, sp: 1.2});
             wirePulse.push({mat: haloMat, base: 0.5, ph: rr() * 6.28, sp: 0.7});
             altar.add(g);
 
             // кабель живёт в мировых координатах: алтарь поднят на ALTAR_LIFT
-            return new THREE.Vector3(dir.x * (r + 0.3), y + ALTAR_LIFT + 0.04, dir.z * (r + 0.3));
+            return new THREE.Vector3(dir.x * (r + 0.34), y + ALTAR_LIFT, dir.z * (r + 0.34));
         }
 
-        // кабель спускается по ярусам и уходит по земле за лес
+        // кабель спускается по камню, переваливает ярусы и стелется змейкой
         function cablePath(start, a0, reach) {
+            const dirS = Math.sin(a0 * 3.1) >= 0 ? 1 : -1;
+            const drift = dirS * (0.16 + Math.abs(Math.sin(a0 * 7.3)) * 0.22);
             const pts = [start.clone()];
-            const r0 = Math.hypot(start.x, start.z);
-            // свисает по боку камня до первого яруса
-            pts.push(new THREE.Vector3(
-                Math.cos(a0) * (r0 - 0.12), (start.y - 1.30) * 0.5, Math.sin(a0) * (r0 - 0.12)));
-            TIERS.forEach((t, k) => {
-                const prev = k ? TIERS[k - 1].r : r0;
+
+            for (let i = 1; i <= 5; i++) {
+                const t = i / 5;
+                const yl = -1.16 - t * 0.72;
+                const ang = a0 + drift * t * t;
+                const rb = bodyRadius(yl);
+                const k = 1 + rimShift(Math.cos(ang) * rb, yl, Math.sin(ang) * rb);
+                const rr = rb * k + 0.075;
+                pts.push(new THREE.Vector3(Math.cos(ang) * rr, yl + ALTAR_LIFT, Math.sin(ang) * rr));
+            }
+
+            let ang = a0 + drift;
+            let rad = Math.hypot(pts[pts.length - 1].x, pts[pts.length - 1].z);
+            const plinthTop = -1.91;
+            for (let i = 1; i <= 2; i++) {
+                const f = i / 2;
+                const r2 = rad + (6.55 - rad) * f;
+                pts.push(new THREE.Vector3(Math.cos(ang) * r2, plinthTop + 0.04, Math.sin(ang) * r2));
+            }
+            pts.push(new THREE.Vector3(Math.cos(ang) * 6.62, plinthTop - 0.12, Math.sin(ang) * 6.62));
+            rad = 6.52;
+
+            TIERS.forEach((tier, k) => {
+                const edge = tier.r - 0.2;
+                for (let i = 1; i <= 3; i++) {
+                    const f = i / 3;
+                    const a2 = ang + Math.sin(f * 2.6 + a0) * 0.05;
+                    const r2 = rad + (edge - rad) * f;
+                    pts.push(new THREE.Vector3(Math.cos(a2) * r2, tier.y + 0.05, Math.sin(a2) * r2));
+                }
+                const nextY = (k + 1 < TIERS.length) ? TIERS[k + 1].y : groundHeight(Math.cos(ang) * (tier.r + 0.5), Math.sin(ang) * (tier.r + 0.5));
                 pts.push(new THREE.Vector3(
-                    Math.cos(a0) * (prev + 0.06), t.y + 0.06,
-                    Math.sin(a0) * (prev + 0.06)));
-                pts.push(new THREE.Vector3(
-                    Math.cos(a0) * (t.r - 0.26), t.y + 0.04,
-                    Math.sin(a0) * (t.r - 0.26)));
+                    Math.cos(ang) * (tier.r - 0.02), tier.y - (tier.y - nextY) * 0.55,
+                    Math.sin(ang) * (tier.r - 0.02)));
+                rad = tier.r + 0.06;
+                ang += drift * 0.12;
             });
-            const steps = 14;
+
+            const startRad = 11.9;
+            const waves = 2.4 + Math.abs(Math.sin(a0 * 5.7)) * 3.4;
+            const amp = 1.1 + Math.abs(Math.cos(a0 * 2.3)) * 1.5;
+            const ph = a0 * 4.1;
+            const steps = 30;
+            const baseAng = a0 + drift * 1.4;
             for (let i = 1; i <= steps; i++) {
                 const t = i / steps;
-                const rad = 11.9 + Math.pow(t, 0.9) * reach;
-                const a = a0 + Math.sin(t * 3.4 + a0 * 2) * 0.085 * t;
-                const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-                pts.push(new THREE.Vector3(x, groundHeight(x, z) + 0.18, z));
+                const rad2 = startRad + Math.pow(t, 0.92) * reach;
+                const a2 = baseAng + Math.sin(t * Math.PI * 2 * waves + ph) * amp / rad2
+                    + Math.sin(t * Math.PI * 5.3 + ph * 0.7) * 0.35 / rad2;
+                const x = Math.cos(a2) * rad2, z = Math.sin(a2) * rad2;
+                pts.push(new THREE.Vector3(x, groundHeight(x, z) + 0.13, z));
             }
             return pts;
         }
