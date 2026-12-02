@@ -164,9 +164,8 @@
     // образы не из синтаксиса, а вещи утерянной цивилизации: монитор, дискета, диск, флешка,
     // мышь, телефон, фотоаппарат, курсор, наушники, окно программы, кассета, лампа, будильник,
     // колонка, спутник, калькулятор, батарейка, джойстик, штекер, микрофон, вышка.
-    // как настоящие: редкие звёзды в узлах фигуры и еле видимые линии между ними;
+    // как настоящие: редкие звёзды в узлах фигуры, без линий и подписей;
     // размеры от карликовых до огромных, по небу разложены неровно
-    const constellations = [];
     (function constellationSky() {
         const d = 156;
         const at = (az, el) => {
@@ -392,11 +391,6 @@
             for (let i = 0; i < (g.c || 0); i++) {
                 pts.push(at(g.az + A.rand(-1.2, 1.2) * g.w, g.el + A.rand(-1.15, 1.15) * g.h));
             }
-            const segs = [];
-            g.e.forEach(pair => {
-                const a = pts[pair[0]], b = pts[pair[1]];
-                if (a && b) segs.push(a, b);
-            });
             // у крупных созвездий звёзды в узлах ярче, у карликов — скромнее
             const bs = 0.72 + Math.min(1.9, g.w) * 3.4;
             const rnd = A.mulberry32(900 + k * 37);
@@ -411,19 +405,6 @@
                             ? {size: 1.45 * bs, alpha: 0.95, tint: 0}
                             : {size: 0.95, alpha: 0.75, tint: 1});
                 }
-            });
-            const up = Math.min(1, Math.max(0, g.el / 0.25));
-            const line = new THREE.LineSegments(
-                new THREE.BufferGeometry().setFromPoints(segs),
-                new THREE.LineBasicMaterial({
-                    color: 0x9fb4d0, transparent: true, opacity: 0.06,
-                    depthWrite: false, fog: false
-                })
-            );
-            scene.add(line);
-            constellations.push({
-                line, phase: k * 1.7, dim: 0.7 + 0.3 * up,
-                name: g.name, pts: nodes, reach: 58 + Math.min(0.22, g.w) * 300
             });
         });
     })();
@@ -1352,42 +1333,6 @@
         return found;
     }
 
-    // ---------- подписи созвездий ----------
-    // ловим не лучом, а экранным расстоянием до узлов фигуры: линии тонкие, в них не попасть
-    const skyName = $('skyName');
-    let hoverFig = -1;
-    const skyV = new THREE.Vector3();
-    const skyW = new THREE.Vector3();
-
-    function skyAt(x, y) {
-        let fig = -1, best = 1e9;
-        for (let i = 0; i < constellations.length; i++) {
-            const c = constellations[i];
-            let near = 1e9;
-            for (let k = 0; k < c.pts.length; k++) {
-                skyW.copy(c.pts[k]).applyMatrix4(camera.matrixWorldInverse);
-                if (skyW.z > -2) continue;
-                skyV.copy(skyW).applyMatrix4(camera.projectionMatrix);
-                const sx = (skyV.x * 0.5 + 0.5) * innerWidth;
-                const sy = (-skyV.y * 0.5 + 0.5) * innerHeight;
-                const dd = (sx - x) * (sx - x) + (sy - y) * (sy - y);
-                if (dd < near) near = dd;
-            }
-            if (near < c.reach * c.reach && near < best) {
-                best = near;
-                fig = i;
-            }
-        }
-        return fig;
-    }
-
-    function hideSkyName() {
-        if (hoverFig !== -1) {
-            hoverFig = -1;
-            skyName.classList.remove('show');
-        }
-    }
-
     let dragging = false, moved = false, lastX = 0, lastY = 0;
 
     renderer.domElement.addEventListener('pointerdown', e => {
@@ -1399,7 +1344,6 @@
 
     addEventListener('pointermove', e => {
         if (dragging) {
-            hideSkyName();
             const dx = e.clientX - lastX, dy = e.clientY - lastY;
             if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
             theta -= dx * 0.0052;
@@ -1407,17 +1351,6 @@
             lastX = e.clientX;
             lastY = e.clientY;
             return;
-        }
-
-        hoverFig = skyAt(e.clientX, e.clientY);
-        if (hoverFig >= 0) {
-            const c = constellations[hoverFig];
-            skyName.textContent = c.name;
-            skyName.style.left = (e.clientX + 16) + 'px';
-            skyName.style.top = (e.clientY + 20) + 'px';
-            skyName.classList.add('show');
-        } else {
-            skyName.classList.remove('show');
         }
 
         const p = pick(e);
@@ -1569,11 +1502,6 @@
 
         fireLight.intensity = 0.28 + Math.sin(t * 6.2) * 0.04 + Math.sin(t * 11.7) * 0.025;
         moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
-        constellations.forEach((c, i) => {
-            const k = 0.5 + 0.5 * Math.sin(t * 0.32 + c.phase);
-            // у того, на кого навели мышь, линии проступают чуть заметнее
-            c.line.material.opacity = (0.04 + 0.07 * k) * c.dim + (i === hoverFig ? 0.16 : 0);
-        });
         starUniforms.uTime.value = t;
         starUniforms.uScale.value = renderer.domElement.height * 0.5;
 
@@ -1594,7 +1522,6 @@
         renderer.render(scene, camera);
     }
 
-    window.__altarDebug = {scene, camera, renderer, constellations, starMat};
     load();
     setInterval(() => {
         if (!document.hidden) load();
