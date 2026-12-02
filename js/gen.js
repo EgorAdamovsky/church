@@ -40,11 +40,54 @@
     return new THREE.CanvasTexture(c);
   };
 
+  // мягкий силуэт пламени без жёстких граней
+  A.flameTexture = function () {
+    const w = 128, h = 192;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    const x = c.getContext('2d');
+    function body(inset, grad) {
+      x.beginPath();
+      x.moveTo(64, 12 + inset);
+      x.bezierCurveTo(80, 58, 112 - inset, 96, 106 - inset, 138);
+      x.bezierCurveTo(102, 172, 82, 186 - inset, 64, 186 - inset);
+      x.bezierCurveTo(46, 186 - inset, 26, 172, 22 + inset, 138);
+      x.bezierCurveTo(16 + inset, 96, 48, 58, 64, 12 + inset);
+      x.closePath();
+      x.fillStyle = grad;
+      x.fill();
+    }
+    const warm = x.createLinearGradient(0, 186, 0, 12);
+    warm.addColorStop(0, 'rgba(255,96,12,0)');
+    warm.addColorStop(0.10, 'rgba(255,108,18,.55)');
+    warm.addColorStop(0.36, 'rgba(255,150,38,.88)');
+    warm.addColorStop(0.68, 'rgba(255,208,104,.82)');
+    warm.addColorStop(1, 'rgba(255,246,200,0)');
+    x.save();
+    x.filter = 'blur(7px)';
+    body(0, warm);
+    x.restore();
+    const core = x.createLinearGradient(0, 176, 0, 84);
+    core.addColorStop(0, 'rgba(255,232,160,0)');
+    core.addColorStop(0.30, 'rgba(255,248,214,.92)');
+    core.addColorStop(0.75, 'rgba(255,255,245,.88)');
+    core.addColorStop(1, 'rgba(255,255,255,0)');
+    x.save();
+    x.filter = 'blur(4px)';
+    body(38, core);
+    x.restore();
+    const t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  };
+
   A.tex = {
     glow: A.radialTexture([[0, 'rgba(255,236,190,1)'], [0.2, 'rgba(255,166,80,.72)'], [1, 'rgba(255,110,30,0)']]),
     ember: A.radialTexture([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,190,120,.55)'], [1, 'rgba(255,140,60,0)']]),
     mist: A.radialTexture([[0, 'rgba(150,168,190,.5)'], [0.5, 'rgba(110,128,150,.18)'], [1, 'rgba(80,95,115,0)']])
   };
+  A.tex.flame = A.flameTexture();
 
   // воск: костяной, медовый, сальный, охра, зелёный, сизый
   A.WAX = [
@@ -147,30 +190,27 @@
     group.add(wick);
 
     const flame = new THREE.Group();
-    const outer = new THREE.Mesh(
-      new THREE.ConeGeometry(0.072, 0.235, 10),
-      new THREE.MeshBasicMaterial({ color: 0xff9838, transparent: true, opacity: 0.9, depthWrite: false })
-    );
-    outer.position.y = 0.055;
-    flame.add(outer);
-    const inner = new THREE.Mesh(
-      new THREE.ConeGeometry(0.032, 0.13, 8),
-      new THREE.MeshBasicMaterial({ color: 0xfff2c4, transparent: true, opacity: 0.95, depthWrite: false })
-    );
-    inner.position.y = 0.012;
-    flame.add(inner);
-    const glow = new THREE.Sprite(new THREE.SpriteMaterial({
-      map: A.tex.glow, color: 0xffa24a, transparent: true, opacity: 0.4,
+    const outer = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: A.tex.flame, color: 0xff8a2a, transparent: true, opacity: 0.88,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    glow.scale.set(1.2, 1.2, 1);
-    glow.position.y = 0.03;
-    flame.add(glow);
+    outer.scale.set(0.23, 0.35, 1);
+    outer.position.y = 0.175;
+    outer.renderOrder = 3;
+    flame.add(outer);
+    const inner = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: A.tex.flame, color: 0xfff2c8, transparent: true, opacity: 0.92,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    inner.scale.set(0.115, 0.21, 1);
+    inner.position.y = 0.105;
+    inner.renderOrder = 4;
+    flame.add(inner);
     group.add(flame);
 
     return {
       group, body, geo, base, ang, hh, H, R, mat, color: baseCol,
-      puddle, drips, wick, flame, glow, outer, inner,
+      puddle, drips, wick, flame, outer, inner,
       seed, lean, leanA, phase: rr() * 12, melt: -1
     };
   };
@@ -212,8 +252,15 @@
       + Math.sin(t * 17 + c.phase * 2.1) * 0.03;
 
     c.wick.position.y = top - 0.006;
-    c.flame.position.y = top + 0.072;
-    c.flame.scale.set(flick, flick * (1.02 + 0.1 * melt), flick);
+    c.flame.position.y = top + 0.024;
+    c.flame.scale.set(
+      flick * (0.94 + 0.06 * Math.sin(t * 5.1 + c.phase)),
+      flick * (1.02 + 0.1 * melt),
+      flick * (0.94 + 0.06 * Math.cos(t * 4.7 + c.phase))
+    );
+    c.flame.rotation.z = Math.sin(t * 7.3 + c.phase) * 0.045
+      + Math.sin(t * 13.1 + c.phase * 1.7) * 0.015;
+    c.flame.rotation.x = Math.cos(t * 5.9 + c.phase * 1.3) * 0.035;
 
     c.drips.forEach(d => {
       d.visible = melt > 0.12;
@@ -232,7 +279,8 @@
     const pr = Math.min(0.42, c.R * (1.5 + 3.6 * melt));
     c.puddle.scale.set(pr, pr * 0.85, 1);
 
-    c.glow.material.opacity = (0.08 + 0.3 * p) * flick;
+    c.outer.material.opacity = (0.78 + 0.16 * p) * flick;
+    c.inner.material.opacity = (0.86 + 0.12 * p) * flick;
     c.mat.emissiveIntensity = 0.03 + 0.03 * p;
   };
 })();

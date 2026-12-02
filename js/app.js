@@ -1016,6 +1016,8 @@
             c.mat.dispose();
             c.puddle.geometry.dispose();
             c.puddle.material.dispose();
+            c.outer.material.dispose();
+            c.inner.material.dispose();
             c.drips.forEach(d => d.material.dispose());
         } catch (_) {
         }
@@ -1028,7 +1030,7 @@
         });
         candles.forEach(c => {
             if (!c.light && n < MAX_LIGHT) {
-                const l = new THREE.PointLight(0xffa04a, 0.4, 3.7);
+                const l = new THREE.PointLight(0xffb060, 0.55, 3.2);
                 l.position.y = 1;
                 c.group.add(l);
                 c.light = l;
@@ -1044,47 +1046,28 @@
             if (p <= 0) {
                 c.fade -= dt * 0.75;
                 c.group.scale.setScalar(Math.max(0, c.fade));
-                if (c.fade <= 0) {
-                    dead.push(id);
-                    deleteNote(id);
-                }
+                if (c.fade <= 0) dead.push(id);
                 return;
             }
             A.candleUpdate(c, p, t);
             const fl = 0.9 + Math.sin(t * 8.6 + c.phase) * 0.07 + Math.sin(t * 15.3 + c.phase * 1.7) * 0.04;
             if (c.light) {
                 const top = c.H * p * (1 - 0.17 * (1 - p));
-                c.light.position.y = top + 0.18;
-                c.light.intensity = (0.16 + 0.36 * p) * fl;
+                c.light.position.y = top + 0.15;
+                c.light.intensity = (0.20 + 0.42 * p) * fl;
             }
         });
         dead.forEach(removeCandle);
     }
 
     // ---------- данные ----------
-    const deleting = new Set();
-
-    function deleteNote(id) {
-        if (deleting.has(id)) return;
-        deleting.add(id);
-        fetch(DB + '/notes/' + id + '.json', {method: 'DELETE'})
-            .catch(() => {})
-            .then(() => deleting.delete(id));
-    }
-
     async function load() {
         try {
             const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
             if (!r.ok) return;
             const data = (await r.json()) || {};
             const now = Date.now();
-            const expired = Object.keys(data).filter(id => {
-                const n = data[id] || {};
-                const raw = Number(n.days);
-                const days = isFinite(raw) && raw >= MIN_DAYS && raw <= MAX_DAYS ? Math.round(raw) : BASE_DAYS;
-                const created = Number(n.createdAt);
-                return isFinite(created) && now - created >= days * DAY;
-            });
+            // просроченные записи не трогаем: они остаются в Firebase как архив
             const notes = Object.keys(data).map(id => {
                 const n = data[id] || {};
                 const raw = Number(n.days);
@@ -1122,7 +1105,6 @@
             });
             assignLights();
             updatePlace();
-            expired.forEach(deleteNote);
         } catch (_) {
         }
     }
