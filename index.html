@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <meta name="theme-color" content="#08090d"/>
     <title>Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=46"/>
+    <link rel="stylesheet" href="css/style.css?v=47"/>
 </head>
 <body>
 <div id="scene"></div>
@@ -21,33 +21,37 @@
 <div id="formModal" hidden>
     <form id="panel" autocomplete="off">
         <button id="closeForm" type="button" aria-label="Закрыть">×</button>
-        <h2 id="panelTitle">записка</h2>
+        <div id="panelHead">
+            <h2 id="panelTitle">записка</h2>
+            <div id="formBalance"><b id="balanceNum">0</b> очков духов</div>
+        </div>
+
         <input id="name" maxlength="20" placeholder="имя"/>
         <textarea id="note" maxlength="280" rows="5" placeholder="одна мысль, оставленная огню"></textarea>
 
         <div id="zones">
             <button type="button" data-zone="2">
-                <b>край</b>
-                <span>0 очков</span>
+                <b>алтарь охотников</b>
+                <span>30 очков духов</span>
             </button>
             <button type="button" data-zone="1">
-                <b>середина</b>
-                <span>35 очков</span>
+                <b>алтарь жрецов</b>
+                <span>120 очков духов</span>
             </button>
             <button type="button" data-zone="0">
-                <b>у огня</b>
-                <span>90 очков</span>
+                <b>алтарь вождей</b>
+                <span>300 очков духов</span>
             </button>
         </div>
 
         <div id="daysTop">
             <span id="daysLabel">7 дней</span>
-            <b id="costLabel">0 очков</b>
+            <b id="costLabel">0 очков духов</b>
         </div>
         <input id="days" type="range" min="3" max="30" step="1" value="7"/>
 
         <div id="formActions">
-            <button id="dance" type="button"><i aria-hidden="true">◍</i> заработать очки</button>
+            <button id="dance" type="button">ударить в бубен</button>
             <button id="send" type="submit">поставить свечу</button>
         </div>
     </form>
@@ -78,23 +82,31 @@
 <div id="flash"></div>
 
 <div id="game" hidden>
-    <div id="gameCard" class="leather">
+    <div id="gameCard">
         <button id="gClose" type="button" aria-label="Закрыть">×</button>
-        <div id="gTitle">бубен</div>
-        <p id="gRule">кликай по духам — за 30 секунд набери очки</p>
-        <canvas id="shaman" width="880" height="540"></canvas>
-        <div id="gRow">
-            <div id="gScore">очки · <b>0</b></div>
-            <div id="gHint">накликай духов за 30 секунд</div>
-            <button id="gStart" type="button">начать</button>
+        <div id="gameTop">
+            <div class="gStat"><span>очки духов</span><b id="gScore">0</b></div>
+            <div class="gStat"><span>серия</span><b id="gCombo">0</b></div>
+            <button id="gBank" type="button">забрать</button>
+        </div>
+        <div id="gStage">
+            <canvas id="shaman" width="880" height="540"></canvas>
+            <div id="gOverlay">
+                <p>руны вспыхивают вокруг шамана — успей ударить в бубен</p>
+                <button id="gStart" type="button">начать</button>
+            </div>
+        </div>
+        <div id="gameBottom">
+            <span id="gBest">лучшая серия · 0</span>
+            <span id="gBanked">принесено очков духов · 0</span>
         </div>
     </div>
 </div>
 
-<script src="vendor/three.min.js?v=46"></script>
-<script src="js/gen.js?v=46"></script>
-<script src="js/audio.js?v=46"></script>
-<script src="js/game.js?v=46"></script>
-<script src="js/app.js?v=46"></script>
+<script src="vendor/three.min.js?v=47"></script>
+<script src="js/gen.js?v=47"></script>
+<script src="js/audio.js?v=47"></script>
+<script src="js/game.js?v=47"></script>
+<script src="js/app.js?v=47"></script>
 </body>
 </html>

@@ -4,53 +4,123 @@
     const canvas = document.getElementById('shaman');
     const g = canvas.getContext('2d');
     const scoreEl = document.getElementById('gScore');
-    const scoreNum = scoreEl.querySelector('b');
-    const hintEl = document.getElementById('gHint');
+    const comboEl = document.getElementById('gCombo');
+    const bestEl = document.getElementById('gBest');
+    const bankedEl = document.getElementById('gBanked');
+    const startOverlay = document.getElementById('gOverlay');
     const startBtn = document.getElementById('gStart');
+    const bankBtn = document.getElementById('gBank');
     const closeBtn = document.getElementById('gClose');
 
     const W = canvas.width, H = canvas.height;
-    const CX = W / 2, CY = 300;
-    const ROUND = 30000;
-    const DRUM_X = CX - 128, DRUM_Y = CY + 92;
-    const DRUM_R = 54;
-    const CORE = 96;
+    const CX = W / 2;
+    const HIPS = 306;
+    const GROUND = 470;
+    const BEAT = 540;
+    const DRUM_X = CX - 118, DRUM_Y = HIPS - 132, DRUM_R = 56;
+    const RING_X = CX, RING_Y = HIPS - 92;
+    const HIT_R = 60;
 
-    let raf = 0, running = false, awarded = true;
-    let roundStart = 0, endT = 0, nextSpawn = 0, lastFrame = 0;
-    let score = 0, caught = 0, escaped = 0;
-    let spirits = [], sparks = [], floats = [], rings = [];
-    let hitT = -9999, missT = -9999;
+    // знаки рун: только ломаные линии
+    const GLYPHS = [
+        [[0, -0.52], [0.26, -0.26], [-0.26, 0], [0.26, 0.26], [0, 0.52]],
+        [[0, -0.52], [0, 0.52], [-0.34, -0.12], [0, 0.06], [0.34, -0.12]],
+        [[0, -0.5], [-0.36, 0.44], [0.36, 0.44], [0, -0.5]],
+        [[-0.32, -0.44], [0.32, 0.44], [-0.32, 0.44], [0.32, -0.44]],
+        [[-0.34, 0.3], [0, -0.46], [0.34, 0.3], [-0.34, 0.3]],
+        [[0, -0.52], [0, 0.1], [-0.32, -0.16], [0, 0.1], [0.32, -0.16], [0, 0.52]],
+        [[-0.3, -0.34], [0.3, -0.34], [0, 0.44], [-0.3, -0.34]],
+        [[-0.26, -0.44], [-0.26, 0.44], [0.28, -0.44], [0.28, 0.44]]
+    ];
 
-    function reset() {
-        score = 0;
-        caught = 0;
-        escaped = 0;
-        spirits = [];
-        sparks = [];
-        floats = [];
-        rings = [];
-        hitT = -9999;
-        missT = -9999;
-        scoreNum.textContent = '0';
+    let mode = 'idle';
+    let score = 0, combo = 0, banked = 0;
+    let best = 0;
+    try {
+        best = parseInt(localStorage.getItem('altar.bestCombo') || '0', 10) || 0;
+    } catch (_) {
+        best = 0;
+    }
+    let runes = [], bits = [], rings = [];
+    let startedAt = 0, spawnAt = 0, lastTap = -9999;
+    let hitAt = -9999, bankAt = -9999;
+    let raf = 0, lastFrame = 0;
+
+    function paintStats() {
+        scoreEl.textContent = String(score);
+        comboEl.textContent = String(combo);
+        bestEl.textContent = 'лучшая серия · ' + best;
+        bankedEl.textContent = 'принесено очков духов · ' + banked;
+        bankBtn.disabled = score <= 0;
     }
 
     function open() {
         overlay.hidden = false;
-        running = false;
-        awarded = true;
-        reset();
-        hintEl.textContent = 'накликай духов за 30 секунд';
+        mode = 'idle';
+        score = 0;
+        combo = 0;
+        banked = 0;
+        runes = [];
+        bits = [];
+        rings = [];
+        hitAt = lastTap = -9999;
+        startOverlay.hidden = false;
         startBtn.textContent = 'начать';
-        if (A.audio) A.audio.start();
-        if (A.audio) A.audio.gameMode(true);
+        if (A.audio) {
+            A.audio.start();
+            A.audio.gameMode(true);
+        }
+        paintStats();
         startBtn.focus({preventScroll: true});
         if (!raf) raf = requestAnimationFrame(loop);
     }
 
+    function startRun() {
+        score = 0;
+        combo = 0;
+        runes = [];
+        bits = [];
+        rings = [];
+        startedAt = performance.now();
+        spawnAt = startedAt + 420;
+        hitAt = -9999;
+        mode = 'play';
+        startOverlay.hidden = true;
+        paintStats();
+        if (A.audio) {
+            A.audio.start();
+            A.audio.drum(0.26, 1);
+        }
+        if (!raf) raf = requestAnimationFrame(loop);
+    }
+
+    function bank() {
+        if (score > 0) {
+            banked += score;
+            if (A.addSpirits) A.addSpirits(score);
+            if (A.audio) A.audio.drum(0.32, 1.05);
+            score = 0;
+        }
+        combo = 0;
+        mode = 'idle';
+        runes = [];
+        bankAt = performance.now();
+        if (A.syncBalance) A.syncBalance();
+        startOverlay.hidden = false;
+        startBtn.textContent = 'ещё';
+        paintStats();
+    }
+
     function close() {
+        if (score > 0) {
+            banked += score;
+            if (A.addSpirits) A.addSpirits(score);
+            if (A.syncBalance) A.syncBalance();
+            score = 0;
+        }
         overlay.hidden = true;
-        running = false;
+        mode = 'idle';
+        runes = [];
         if (raf) {
             cancelAnimationFrame(raf);
             raf = 0;
@@ -61,581 +131,505 @@
         }
     }
 
-    function addFloat(text, x, y, color) {
-        floats.push({text, x, y, color: color || '#ffd9a0', born: performance.now()});
+    function difficulty(now) {
+        const el = Math.max(0, (now - startedAt) / 1000);
+        return {
+            gap: Math.max(440, 1040 - el * 12),
+            life: Math.max(1250, 2400 - el * 16)
+        };
     }
 
-    function burst(x, y, n, tint) {
-        const now = performance.now();
-        for (let i = 0; i < n; i++) {
-            const a = Math.random() * Math.PI * 2;
-            const sp = 0.9 + Math.random() * 3.6;
-            sparks.push({
-                x, y,
-                vx: Math.cos(a) * sp,
-                vy: Math.sin(a) * sp - 0.8,
-                born: now,
-                life: 320 + Math.random() * 340,
-                tint: tint || '#ffcf8a'
+    function spawn(now) {
+        const d = difficulty(now);
+        const ang = Math.random() * Math.PI * 2;
+        const rad = 148 + Math.random() * 74;
+        runes.push({
+            ang, rad,
+            born: now,
+            life: d.life,
+            glyph: (Math.random() * GLYPHS.length) | 0,
+            rot: (Math.random() - 0.5) * 0.4
+        });
+        if (Math.random() < 0.16 + Math.min(0.22, (now - startedAt) / 70000)) {
+            runes.push({
+                ang: ang + 1.5 + Math.random() * 1.3,
+                rad: 150 + Math.random() * 70,
+                born: now + 130,
+                life: d.life,
+                glyph: (Math.random() * GLYPHS.length) | 0,
+                rot: (Math.random() - 0.5) * 0.4
             });
         }
     }
 
-    function startGame() {
-        const now = performance.now();
-        reset();
-        roundStart = now;
-        endT = now + ROUND;
-        nextSpawn = now + 260;
-        lastFrame = 0;
-        running = true;
-        awarded = false;
-        hintEl.textContent = 'кликай по духам';
-        startBtn.textContent = '…';
-        if (A.audio) {
-            A.audio.start();
-            A.audio.drum(0.3, 1);
-        }
-        if (!raf) raf = requestAnimationFrame(loop);
+    function runePos(r) {
+        return {
+            x: RING_X + Math.cos(r.ang) * r.rad,
+            y: RING_Y + Math.sin(r.ang) * r.rad * 0.62
+        };
     }
 
-    function finish() {
-        running = false;
-        spirits = [];
-        hintEl.textContent = 'поймано ' + caught + ' · ушло ' + escaped
-            + ' · +' + score + ' очков';
-        startBtn.textContent = 'ещё раз';
-        if (!awarded) {
-            awarded = true;
-            if (A.addSpirits) A.addSpirits(score);
-            if (A.audio) A.audio.flute(392, 1.2, 0.09);
-        }
-    }
-
-    function spawn(now) {
-        const t = Math.min(1, (now - roundStart) / ROUND);
-        const big = Math.random() < 0.10 + t * 0.08;
-        const ang = Math.random() * Math.PI * 2;
-        const rad = 250 + Math.random() * 120;
-        const x = CX + Math.cos(ang) * rad;
-        const y = CY + Math.sin(ang) * rad * 0.72;
-        const speed = (big ? 34 : 46 + Math.random() * 26) * (1 + t * 0.35);
-        spirits.push({
-            x, y,
-            r: big ? 29 : 16 + Math.random() * 5,
-            big,
-            vx: (CX - x) / rad * speed,
-            vy: (CY - y) / (rad * 0.72) * speed * 0.72,
-            ph: Math.random() * 6.28,
-            wob: 0.5 + Math.random() * 0.9,
-            born: now
-        });
-        nextSpawn = now + Math.max(340, 720 - t * 340);
-    }
-
-    function drumBeat(power) {
-        if (A.audio) A.audio.drum(0.16 + power * 0.12, 1 + power * 0.4);
-    }
-
-    function catchAt(px, py) {
-        let best = -1, bestD = 1e9;
-        for (let i = 0; i < spirits.length; i++) {
-            const s = spirits[i];
-            const d = Math.hypot(s.x - px, s.y - py);
-            if (d < s.r + 20 && d < bestD && d < s.r * 2) {
-                best = i;
+    function tapAt(px, py) {
+        if (mode !== 'play') return;
+        let bestIdx = -1, bestD = 1e9;
+        for (let i = 0; i < runes.length; i++) {
+            const p = runePos(runes[i]);
+            const d = Math.hypot(p.x - px, p.y - py);
+            if (d < HIT_R && d < bestD) {
+                bestIdx = i;
                 bestD = d;
             }
         }
-        if (best < 0) {
-            missT = performance.now();
-            drumBeat(0);
+        const now = performance.now();
+        if (bestIdx < 0) {
+            lastTap = now;
+            if (A.audio) A.audio.drum(0.09, 0.6);
             return;
         }
-        const s = spirits.splice(best, 1)[0];
-        caught++;
-        score += s.big ? 3 : 1;
-        scoreNum.textContent = String(score);
-        addFloat('+' + (s.big ? 3 : 1), s.x, s.y - 12, s.big ? '#ffe9b0' : '#ffd9a0');
-        burst(s.x, s.y, s.big ? 20 : 11);
-        rings.push({x: s.x, y: s.y, born: performance.now(), big: s.big});
-        hitT = performance.now();
-        if (A.audio) {
-            A.audio.drum(s.big ? 0.32 : 0.24, s.big ? 1.55 : 1.25);
-            if (s.big) A.audio.rattle(0.07);
+        const r = runes.splice(bestIdx, 1)[0];
+        combo++;
+        if (combo > best) {
+            best = combo;
+            try {
+                localStorage.setItem('altar.bestCombo', String(best));
+            } catch (_) {
+            }
         }
-        if (caught % 5 === 0) hintEl.textContent = 'поймано ' + caught;
+        const gain = 1 + Math.min(2, Math.floor(combo / 8));
+        score += gain;
+        hitAt = now;
+        const p = runePos(r);
+        for (let i = 0; i < 16; i++) {
+            const a = Math.random() * Math.PI * 2;
+            const sp = 1 + Math.random() * 4;
+            bits.push({
+                x: p.x, y: p.y,
+                vx: Math.cos(a) * sp,
+                vy: Math.sin(a) * sp - 0.7,
+                born: now,
+                life: 380 + Math.random() * 320,
+                color: i % 3 ? '#ffcf8a' : '#fff2d6'
+            });
+        }
+        rings.push({x: p.x, y: p.y, born: now, gain});
+        if (A.audio) {
+            A.audio.drum(0.24 + Math.min(0.1, combo * 0.005), 1.12 + Math.random() * 0.08);
+            if (combo % 6 === 0) A.audio.rattle(0.06);
+        }
+        paintStats();
     }
 
     function loop(now) {
         raf = requestAnimationFrame(loop);
         const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
         lastFrame = now;
-        const step = dt / 1000;
 
-        if (running) {
-            if (now >= endT) {
-                finish();
-            } else {
-                if (now >= nextSpawn) spawn(now);
-                for (let i = spirits.length - 1; i >= 0; i--) {
-                    const s = spirits[i];
-                    const ang = Math.atan2(s.y - CY, s.x - CX);
-                    s.x += (s.vx + Math.cos(ang + 1.57) * s.wob * 16) * step;
-                    s.y += (s.vy + Math.sin(ang + 1.57) * s.wob * 16) * step;
-                    if (Math.hypot(s.x - CX, s.y - CY) < CORE) {
-                        spirits.splice(i, 1);
-                        escaped++;
-                        missT = now;
-                        addFloat('ушёл', s.x, s.y - 10, '#8fb8c4');
-                        if (A.audio) A.audio.drum(0.16, 0.7);
-                    }
+        if (mode === 'play') {
+            const d = difficulty(now);
+            if (now >= spawnAt) {
+                spawn(now);
+                spawnAt = now + d.gap * (0.85 + Math.random() * 0.3);
+            }
+            for (let i = runes.length - 1; i >= 0; i--) {
+                const r = runes[i];
+                if (now - r.born > r.life) {
+                    runes.splice(i, 1);
+                    combo = 0;
+                    lastTap = now;
+                    if (A.audio) A.audio.drum(0.1, 0.55);
+                    paintStats();
                 }
             }
         }
 
-        draw(now);
+        draw(now, dt);
     }
 
     function draw(now) {
         g.clearRect(0, 0, W, H);
+        drawArena(now);
+        drawRunes(now);
+        drawShaman(now);
+        drawHits(now);
+        drawBits(now);
+        drawBankFlash(now);
+    }
 
-        const glow = g.createRadialGradient(CX, CY + 50, 40, CX, CY + 50, 470);
-        glow.addColorStop(0, 'rgba(255,148,62,.17)');
-        glow.addColorStop(0.55, 'rgba(198,104,44,.06)');
-        glow.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = glow;
+    function drawArena(now) {
+        const bg = g.createRadialGradient(CX, HIPS - 40, 70, CX, HIPS, 560);
+        bg.addColorStop(0, '#241b13');
+        bg.addColorStop(0.5, '#130f0b');
+        bg.addColorStop(1, '#080605');
+        g.fillStyle = bg;
         g.fillRect(0, 0, W, H);
 
         g.save();
-        g.translate(CX, 474);
-        g.scale(1, 0.22);
-        const gr = g.createRadialGradient(0, 0, 10, 0, 0, 300);
-        gr.addColorStop(0, 'rgba(88,58,32,.6)');
-        gr.addColorStop(1, 'rgba(24,16,10,0)');
+        g.translate(CX, GROUND);
+        g.scale(1, 0.28);
+        const gr = g.createRadialGradient(0, 0, 40, 0, 0, 320);
+        gr.addColorStop(0, 'rgba(74,52,30,.6)');
+        gr.addColorStop(1, 'rgba(18,13,9,0)');
         g.fillStyle = gr;
         g.beginPath();
-        g.arc(0, 0, 300, 0, 7);
+        g.arc(0, 0, 320, 0, 7);
         g.fill();
         g.restore();
 
-        drawSpirits(now);
-
-        const pulse = Math.max(0, 1 - (now - hitT) / 260);
-        const miss = Math.max(0, 1 - (now - missT) / 420);
+        // такт уходит кругами по земле
+        const bp = (now % BEAT) / BEAT;
         g.save();
-        g.translate(Math.sin(now / 24) * miss * 5, Math.cos(now / 21) * miss * 5);
-        const bob = running ? Math.sin(now / 240) * 3 + pulse * 2 : Math.sin(now / 700) * 2.4;
-        drawShaman(now, bob, pulse);
-        drawDrum(now, pulse);
+        g.translate(CX, GROUND - 2);
+        g.scale(1, 0.28);
+        g.strokeStyle = 'rgba(255,178,96,' + (0.15 * (1 - bp)).toFixed(3) + ')';
+        g.lineWidth = 4;
+        g.beginPath();
+        g.arc(0, 0, 92 + bp * 210, 0, 7);
+        g.stroke();
         g.restore();
-
-        drawRings(now);
-
-        for (let i = sparks.length - 1; i >= 0; i--) {
-            const s = sparks[i];
-            const age = (now - s.born) / s.life;
-            if (age >= 1) {
-                sparks.splice(i, 1);
-                continue;
-            }
-            s.x += s.vx * 0.9;
-            s.y += s.vy * 0.9;
-            s.vy += 0.07;
-            g.globalAlpha = 1 - age;
-            g.fillStyle = s.tint;
-            g.beginPath();
-            g.arc(s.x, s.y, 2.3 * (1 - age) + 0.6, 0, 7);
-            g.fill();
-        }
-        g.globalAlpha = 1;
-
-        for (let i = floats.length - 1; i >= 0; i--) {
-            const f = floats[i];
-            const age = (now - f.born) / 1000;
-            if (age >= 1) {
-                floats.splice(i, 1);
-                continue;
-            }
-            g.globalAlpha = 1 - age * age;
-            g.fillStyle = f.color;
-            g.font = '600 20px Consolas, monospace';
-            g.textAlign = 'center';
-            g.fillText(f.text, f.x, f.y - age * 40);
-        }
-        g.globalAlpha = 1;
-
-        if (running) drawHud(now);
     }
 
-    function drawSpirits(now) {
-        for (const s of spirits) {
-            const y = s.y + Math.sin(now / 420 + s.ph) * 4;
-            const R = s.r;
+    function drawRunes(now) {
+        for (const r of runes) {
+            const age = (now - r.born) / r.life;
+            if (age < -0.25) continue;
+            const left = Math.max(0, 1 - age);
+            const appear = Math.min(1, Math.max(0, (now - r.born) / 150));
+            const p = runePos(r);
+            const pulse = 0.85 + 0.15 * Math.sin(now / 130);
 
-            const grd = g.createRadialGradient(s.x, y, R * 0.2, s.x, y, R * 2.6);
-            grd.addColorStop(0, 'rgba(255,236,190,.55)');
-            grd.addColorStop(0.42, 'rgba(255,170,80,.22)');
-            grd.addColorStop(1, 'rgba(255,140,60,0)');
-            g.fillStyle = grd;
+            g.save();
+            g.translate(p.x, p.y);
+            g.rotate(r.rot);
+            g.scale(0.55 + appear * 0.45, 0.55 + appear * 0.45);
+
+            const halo = g.createRadialGradient(0, 0, 6, 0, 0, 70);
+            halo.addColorStop(0, 'rgba(255,190,110,' + (0.32 * left * appear).toFixed(3) + ')');
+            halo.addColorStop(0.55, 'rgba(255,150,70,' + (0.12 * left * appear).toFixed(3) + ')');
+            halo.addColorStop(1, 'rgba(255,140,60,0)');
+            g.fillStyle = halo;
             g.beginPath();
-            g.arc(s.x, y, R * 2.6, 0, 7);
+            g.arc(0, 0, 70, 0, 7);
             g.fill();
 
-            g.fillStyle = s.big ? '#ffe6ad' : '#f7c887';
+            g.strokeStyle = 'rgba(112,88,60,' + (0.7 * appear).toFixed(3) + ')';
+            g.lineWidth = 3;
             g.beginPath();
-            g.arc(s.x, y, R * 0.48, 0, 7);
-            g.fill();
+            g.arc(0, 0, 41, 0, 7);
+            g.stroke();
 
-            // маленькое пламя сверху — дух, а не шарик с хвостом
-            const flame = R * (0.5 + 0.08 * Math.sin(now / 130 + s.ph));
-            g.strokeStyle = s.big ? 'rgba(255,226,160,.9)' : 'rgba(255,210,150,.7)';
-            g.lineWidth = s.big ? 5 : 3.6;
+            g.strokeStyle = 'rgba(255,198,122,' + (0.9 * left).toFixed(3) + ')';
+            g.lineWidth = 5;
+            g.beginPath();
+            g.arc(0, 0, 41, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
+            g.stroke();
+
+            g.strokeStyle = 'rgba(255,228,182,' + (0.96 * appear).toFixed(3) + ')';
+            g.lineWidth = 6.5;
             g.lineCap = 'round';
+            g.lineJoin = 'round';
+            g.shadowColor = 'rgba(255,170,80,.9)';
+            g.shadowBlur = 16 * pulse;
             g.beginPath();
-            g.moveTo(s.x, y - R * 0.3);
-            g.quadraticCurveTo(s.x + Math.sin(now / 180 + s.ph) * R * 0.24, y - R * 0.9,
-                s.x + Math.sin(now / 160 + s.ph) * R * 0.12, y - R * 0.3 - flame);
+            GLYPHS[r.glyph].forEach((pt, i) => {
+                const x = pt[0] * 44, y = pt[1] * 44;
+                if (i) g.lineTo(x, y);
+                else g.moveTo(x, y);
+            });
             g.stroke();
-
-            g.strokeStyle = s.big ? 'rgba(255,206,140,.75)' : 'rgba(255,200,130,.5)';
-            g.lineWidth = s.big ? 2.4 : 1.8;
-            g.beginPath();
-            g.arc(s.x, y, R, 0, 7);
-            g.stroke();
-
-            if (s.big) {
-                g.strokeStyle = 'rgba(255,220,150,.3)';
-                g.lineWidth = 1.3;
-                g.beginPath();
-                g.arc(s.x, y, R * 1.4, 0, 7);
-                g.stroke();
-            }
-
-            g.fillStyle = 'rgba(64,30,10,.7)';
-            g.beginPath();
-            g.arc(s.x - R * 0.18, y - R * 0.05, R * 0.08, 0, 7);
-            g.fill();
-            g.beginPath();
-            g.arc(s.x + R * 0.18, y - R * 0.05, R * 0.08, 0, 7);
-            g.fill();
+            g.shadowBlur = 0;
+            g.restore();
         }
     }
 
-    function drawRings(now) {
-        for (let i = rings.length - 1; i >= 0; i--) {
-            const r = rings[i];
-            const age = (now - r.born) / 520;
-            if (age >= 1) {
-                rings.splice(i, 1);
-                continue;
-            }
-            g.strokeStyle = 'rgba(255,206,140,' + (0.55 * (1 - age)) + ')';
-            g.lineWidth = 2.4 * (1 - age) + 0.4;
-            g.beginPath();
-            g.arc(r.x, r.y, (r.big ? 96 : 70) * (0.45 + age * 0.9), 0, 7);
-            g.stroke();
-        }
-    }
+    function drawShaman(now) {
+        const beatPhase = (now % BEAT) / BEAT;
+        const bob = Math.abs(Math.sin(beatPhase * Math.PI)) * 8;
+        const stepPh = now / (BEAT / 2);
+        const liftL = Math.max(0, Math.sin(stepPh)) * 24;
+        const liftR = Math.max(0, -Math.sin(stepPh)) * 24;
+        const sway = Math.sin(stepPh) * 0.055;
+        const kick = Math.max(0, 1 - (now - hitAt) / 190);
+        const auto = beatPhase < 0.22 ? 1 - beatPhase / 0.22 : 0;
+        const hit = Math.max(kick, auto * 0.72);
 
-    function drawHud(now) {
-        const left = Math.max(0, endT - now);
-        const frac = Math.max(0, Math.min(1, left / ROUND));
         g.save();
-        g.fillStyle = 'rgba(255,214,160,.12)';
-        g.fillRect(40, 26, W - 80, 4);
-        const bar = g.createLinearGradient(40, 0, W - 40, 0);
-        bar.addColorStop(0, '#ffb464');
-        bar.addColorStop(1, '#ffe0a8');
-        g.fillStyle = bar;
-        g.fillRect(40, 26, (W - 80) * frac, 4);
+        g.translate(CX, HIPS - bob);
 
-        g.fillStyle = 'rgba(220,196,160,.7)';
-        g.font = '600 12px Consolas, monospace';
-        g.textAlign = 'left';
-        g.fillText('очки: ' + score, 40, 54);
-        g.textAlign = 'center';
-        g.fillText('ушло: ' + escaped, W / 2, 54);
-        g.textAlign = 'right';
-        g.fillText((left / 1000).toFixed(1) + ' с', W - 40, 54);
+        // тень
+        g.save();
+        g.translate(0, GROUND - HIPS + bob);
+        g.scale(1, 0.22);
+        g.fillStyle = 'rgba(0,0,0,.55)';
+        g.beginPath();
+        g.arc(0, 0, 96, 0, 7);
+        g.fill();
         g.restore();
-    }
 
-    function drawShaman(now, bob, pulse) {
-        g.save();
-        g.translate(CX, CY + bob);
+        g.rotate(sway);
 
         // ноги
-        g.strokeStyle = '#1d130c';
-        g.lineWidth = 17;
         g.lineCap = 'round';
-        const step = running ? Math.sin(now / 230) * 8 : 0;
+        g.strokeStyle = '#1b120b';
+        g.lineWidth = 22;
         g.beginPath();
-        g.moveTo(-22, 94);
-        g.lineTo(-34 + step, 156);
+        g.moveTo(-24, 44);
+        g.quadraticCurveTo(-40, 92 - liftL * 0.4, -44, 130 - liftL);
         g.stroke();
         g.beginPath();
-        g.moveTo(22, 94);
-        g.lineTo(34 - step, 156);
+        g.moveTo(24, 44);
+        g.quadraticCurveTo(40, 92 - liftR * 0.4, 44, 130 - liftR);
         g.stroke();
+
+        g.fillStyle = '#241a12';
+        g.beginPath();
+        g.ellipse(-46, 134 - liftL, 20, 9, -0.2, 0, 7);
+        g.fill();
+        g.beginPath();
+        g.ellipse(46, 134 - liftR, 20, 9, 0.2, 0, 7);
+        g.fill();
 
         // плащ
-        const cloak = g.createLinearGradient(0, -56, 0, 140);
-        cloak.addColorStop(0, '#54351f');
-        cloak.addColorStop(0.5, '#34210f');
-        cloak.addColorStop(1, '#23160d');
+        const cloak = g.createLinearGradient(0, -100, 0, 78);
+        cloak.addColorStop(0, '#4b311c');
+        cloak.addColorStop(0.55, '#2d1d10');
+        cloak.addColorStop(1, '#1a1008');
         g.fillStyle = cloak;
         g.beginPath();
-        g.moveTo(-58, -34);
-        g.quadraticCurveTo(-86, 34, -70, 112);
-        g.quadraticCurveTo(-40, 150, 0, 148);
-        g.quadraticCurveTo(40, 150, 70, 112);
-        g.quadraticCurveTo(86, 34, 58, -34);
+        g.moveTo(-54, -96);
+        g.quadraticCurveTo(-92, -6, -78, 50);
+        g.quadraticCurveTo(-40, 72, 0, 72);
+        g.quadraticCurveTo(40, 72, 78, 50);
+        g.quadraticCurveTo(92, -6, 54, -96);
         g.closePath();
         g.fill();
-        g.strokeStyle = 'rgba(168,118,66,.75)';
-        g.lineWidth = 5;
+        g.strokeStyle = 'rgba(176,124,70,.55)';
+        g.lineWidth = 4;
         g.stroke();
 
-        // знак утерянной техники на груди
-        g.strokeStyle = 'rgba(92,196,190,' + (0.16 + pulse * 0.2) + ')';
-        g.lineWidth = 1.5;
-        [-18, 18].forEach((x, i) => {
-            g.beginPath();
-            g.moveTo(x, 44);
-            g.lineTo(x + (i ? 7 : -7), 62);
-            g.lineTo(x, 80);
-            g.stroke();
-        });
-        g.fillStyle = '#171a18';
-        g.beginPath();
-        g.arc(0, 58, 11, 0, 7);
-        g.fill();
-        g.strokeStyle = 'rgba(180,214,200,.32)';
-        g.stroke();
-        g.fillStyle = 'rgba(255,164,70,' + (0.4 + pulse * 0.4) + ')';
-        g.beginPath();
-        g.arc(0, 58, 4, 0, 7);
-        g.fill();
-
-        // меховая отделка
-        g.strokeStyle = 'rgba(158,116,70,.55)';
+        // мех по низу
+        g.strokeStyle = 'rgba(140,100,60,.5)';
         g.lineWidth = 3;
-        for (let i = -3; i <= 3; i++) {
+        for (let i = -4; i <= 4; i++) {
             g.beginPath();
-            g.moveTo(i * 16, 126 + Math.abs(i) * 4);
-            g.lineTo(i * 14, 144 + Math.abs(i) * 3);
+            g.moveTo(i * 15, 50 + Math.abs(i) * 3);
+            g.lineTo(i * 13, 68 + Math.abs(i) * 3);
             g.stroke();
         }
 
         // левая рука держит бубен
-        const dx = DRUM_X - CX, dy = DRUM_Y - CY;
-        g.strokeStyle = '#2b1a10';
-        g.lineWidth = 20;
+        const dx = DRUM_X - CX, dy = DRUM_Y - (HIPS - bob);
+        g.strokeStyle = '#2a1a0f';
+        g.lineWidth = 19;
         g.beginPath();
-        g.moveTo(-46, -44);
-        g.quadraticCurveTo(dx * 0.45 - 10, dy * 0.4, dx * 0.82, dy * 0.76);
+        g.moveTo(-48, -78);
+        g.quadraticCurveTo(dx * 0.5 - 4, dy * 0.42, dx * 0.86, dy * 0.7);
         g.stroke();
-        g.strokeStyle = 'rgba(150,102,58,.7)';
-        g.lineWidth = 14;
+        g.strokeStyle = 'rgba(150,104,62,.65)';
+        g.lineWidth = 13;
         g.beginPath();
-        g.moveTo(-46, -44);
-        g.quadraticCurveTo(dx * 0.45 - 10, dy * 0.4, dx * 0.82, dy * 0.76);
+        g.moveTo(-48, -78);
+        g.quadraticCurveTo(dx * 0.5 - 4, dy * 0.42, dx * 0.86, dy * 0.7);
         g.stroke();
 
-        // правая рука бьёт колотушкой
-        const beat = running ? Math.abs(Math.sin(now / 260)) : 0.35 + Math.sin(now / 800) * 0.25;
-        const malletA = -0.55;
-        const hx = Math.cos(malletA) * 112, hy = Math.sin(malletA) * 112;
-        g.strokeStyle = '#2b1a10';
-        g.lineWidth = 20;
+        // правая рука бьёт по бубну
+        const restX = 66, restY = -32;
+        const strikeX = DRUM_X - CX + 46, strikeY = dy - 12;
+        const hx = restX + (strikeX - restX) * hit;
+        const hy = restY + (strikeY - restY) * hit;
+        g.strokeStyle = '#2a1a0f';
+        g.lineWidth = 19;
         g.beginPath();
-        g.moveTo(46, -44);
-        g.quadraticCurveTo(62, 30, hx, 40 + hy - beat * 26);
+        g.moveTo(48, -78);
+        g.quadraticCurveTo(86, -56, hx, hy);
         g.stroke();
-        g.strokeStyle = 'rgba(150,102,58,.7)';
-        g.lineWidth = 14;
+        g.strokeStyle = 'rgba(150,104,62,.65)';
+        g.lineWidth = 13;
         g.beginPath();
-        g.moveTo(46, -44);
-        g.quadraticCurveTo(62, 30, hx, 40 + hy - beat * 26);
+        g.moveTo(48, -78);
+        g.quadraticCurveTo(86, -56, hx, hy);
         g.stroke();
-        g.strokeStyle = '#8a5c32';
-        g.lineWidth = 7;
+        g.fillStyle = '#c9a173';
         g.beginPath();
-        g.moveTo(hx - 8, 34 + hy - beat * 26);
-        g.lineTo(dx + 16, dy - 22 - beat * 30);
-        g.stroke();
-        g.fillStyle = '#e8d3aa';
-        g.beginPath();
-        g.arc(dx + 18, dy - 28 - beat * 32, 10, 0, 7);
+        g.ellipse(hx, hy, 13, 9, 0.4, 0, 7);
         g.fill();
 
         // голова
         g.save();
-        g.translate(0, -76);
+        g.translate(0, -150 + Math.sin(beatPhase * Math.PI) * 3);
 
-        const featherCols = ['#8a3f2a', '#b07a3a', '#5d6a4a'];
+        const cols = ['#7d3a26', '#a9762f', '#55624a'];
         for (let i = 0; i < 3; i++) {
             g.save();
-            g.translate(-10 + i * 10, -44);
-            g.rotate(-0.5 + i * 0.5 + Math.sin(now / 620 + i) * 0.04);
-            g.strokeStyle = 'rgba(160,120,80,.65)';
-            g.lineWidth = 3;
+            g.translate(-12 + i * 12, -30);
+            g.rotate(-0.45 + i * 0.45 + Math.sin(now / 700 + i) * 0.05);
+            g.fillStyle = cols[i];
             g.beginPath();
-            g.moveTo(0, 0);
-            g.quadraticCurveTo(-10, -30, -4, -60);
-            g.stroke();
-            g.fillStyle = featherCols[i];
-            g.beginPath();
-            g.ellipse(-5, -56, 6, 17, -0.25, 0, 7);
+            g.ellipse(0, -32, 7, 21, 0, 0, 7);
             g.fill();
             g.restore();
         }
 
-        // рога
-        g.strokeStyle = '#d6c39a';
-        g.lineWidth = 13;
+        g.strokeStyle = '#cdb894';
         g.lineCap = 'round';
+        g.lineWidth = 13;
         g.beginPath();
-        g.moveTo(-28, -22);
-        g.quadraticCurveTo(-62, -50, -52, -84);
+        g.moveTo(-30, -12);
+        g.quadraticCurveTo(-62, -38, -50, -72);
         g.stroke();
         g.beginPath();
-        g.moveTo(28, -22);
-        g.quadraticCurveTo(62, -50, 52, -84);
-        g.stroke();
-        g.lineWidth = 8;
-        g.beginPath();
-        g.moveTo(-52, -82);
-        g.quadraticCurveTo(-40, -96, -28, -94);
-        g.stroke();
-        g.beginPath();
-        g.moveTo(52, -82);
-        g.quadraticCurveTo(40, -96, 28, -94);
+        g.moveTo(30, -12);
+        g.quadraticCurveTo(62, -38, 50, -72);
         g.stroke();
 
-        // маска
-        const mask = g.createRadialGradient(-12, -16, 6, 0, 0, 52);
-        mask.addColorStop(0, '#f0e0bb');
-        mask.addColorStop(0.75, '#d3bd93');
-        mask.addColorStop(1, '#a98f68');
+        const mask = g.createRadialGradient(-10, -12, 6, 0, 0, 48);
+        mask.addColorStop(0, '#f1e2bd');
+        mask.addColorStop(0.72, '#cdb48a');
+        mask.addColorStop(1, '#9c8259');
         g.fillStyle = mask;
         g.beginPath();
-        g.ellipse(0, 0, 41, 46, 0, 0, 7);
+        g.ellipse(0, 0, 38, 44, 0, 0, 7);
         g.fill();
-        g.strokeStyle = 'rgba(86,60,34,.55)';
-        g.lineWidth = 3;
+        g.strokeStyle = 'rgba(78,54,30,.55)';
+        g.lineWidth = 2.5;
         g.stroke();
 
-        g.fillStyle = '#241509';
+        g.fillStyle = '#1d1109';
         g.beginPath();
-        g.ellipse(-15, -6, 8.5, 6.5, -0.1, 0, 7);
+        g.ellipse(-14, -6, 8, 6, 0, 0, 7);
         g.fill();
         g.beginPath();
-        g.ellipse(15, -6, 8.5, 6.5, 0.1, 0, 7);
+        g.ellipse(14, -6, 8, 6, 0, 0, 7);
         g.fill();
-        g.fillStyle = 'rgba(255,164,70,' + (0.6 + pulse * 0.35) + ')';
+        g.fillStyle = 'rgba(255,164,70,' + (0.55 + hit * 0.45).toFixed(3) + ')';
         g.beginPath();
-        g.arc(-14, -6, 3, 0, 7);
+        g.arc(-13, -6, 2.8, 0, 7);
         g.fill();
         g.beginPath();
-        g.arc(16, -6, 3, 0, 7);
+        g.arc(15, -6, 2.8, 0, 7);
         g.fill();
 
-        g.strokeStyle = 'rgba(96,66,38,.7)';
-        g.lineWidth = 2.5;
+        g.strokeStyle = 'rgba(92,62,34,.7)';
+        g.lineWidth = 2.4;
         g.beginPath();
-        g.moveTo(0, -2);
-        g.lineTo(-3, 14);
+        g.moveTo(0, 0);
+        g.lineTo(-2, 14);
         g.lineTo(4, 15);
         g.stroke();
         g.beginPath();
-        g.moveTo(-10, 27);
-        g.quadraticCurveTo(0, 33, 10, 27);
-        g.stroke();
-
-        g.strokeStyle = 'rgba(122,60,36,.5)';
-        g.lineWidth = 3;
-        g.beginPath();
-        g.moveTo(-32, -20);
-        g.lineTo(-25, -33);
-        g.stroke();
-        g.beginPath();
-        g.moveTo(32, -20);
-        g.lineTo(25, -33);
+        g.moveTo(-9, 26);
+        g.quadraticCurveTo(0, 32, 9, 26);
         g.stroke();
         g.restore();
 
         g.restore();
+
+        drawDrum(now, hit, bob);
     }
 
-    function drawDrum(now, pulse) {
-        const beat = running ? Math.abs(Math.sin(now / 260)) : 0.2;
-        const s = 1 + pulse * 0.06 + beat * 0.02;
+    function drawDrum(now, hit, bob) {
         g.save();
-        g.translate(DRUM_X, DRUM_Y);
-        g.rotate(-0.22);
+        g.translate(DRUM_X, DRUM_Y - bob * 0.5);
+        g.rotate(-0.18 + Math.sin(now / (BEAT / 2)) * 0.05);
+        const s = 1 + hit * 0.05;
         g.scale(s, s);
 
-        const halo = g.createRadialGradient(0, 0, DRUM_R * 0.5, 0, 0, DRUM_R * 1.8);
-        halo.addColorStop(0, 'rgba(255,190,110,.18)');
+        const halo = g.createRadialGradient(0, 0, 20, 0, 0, DRUM_R * 2);
+        halo.addColorStop(0, 'rgba(255,180,100,' + (0.14 + hit * 0.26).toFixed(3) + ')');
         halo.addColorStop(1, 'rgba(255,140,60,0)');
         g.fillStyle = halo;
         g.beginPath();
-        g.arc(0, 0, DRUM_R * 1.8, 0, 7);
+        g.arc(0, 0, DRUM_R * 2, 0, 7);
         g.fill();
 
-        g.fillStyle = '#5a3a1f';
+        g.fillStyle = '#4a2f18';
         g.beginPath();
         g.arc(0, 0, DRUM_R, 0, 7);
         g.fill();
 
-        const skin = g.createRadialGradient(-14, -18, 8, 0, 0, DRUM_R);
-        skin.addColorStop(0, '#efdab2');
-        skin.addColorStop(0.68, '#c8a877');
-        skin.addColorStop(1, '#9d7c50');
+        const skin = g.createRadialGradient(-14, -16, 8, 0, 0, DRUM_R);
+        skin.addColorStop(0, '#f0dcb6');
+        skin.addColorStop(0.7, '#c8a877');
+        skin.addColorStop(1, '#9b7a4f');
         g.fillStyle = skin;
         g.beginPath();
-        g.arc(0, 0, DRUM_R - 9, 0, 7);
+        g.arc(0, 0, DRUM_R - 10, 0, 7);
         g.fill();
 
-        g.strokeStyle = 'rgba(90,52,24,.5)';
-        g.lineWidth = 2;
-        g.beginPath();
-        g.arc(0, 0, DRUM_R - 20, 0, 7);
-        g.stroke();
-
-        for (let i = 0; i < 10; i++) {
-            const a = (i / 10) * Math.PI * 2;
-            g.fillStyle = 'rgba(84,48,22,.45)';
-            g.beginPath();
-            g.arc(Math.cos(a) * (DRUM_R - 24), Math.sin(a) * (DRUM_R - 24), 3.4, 0, 7);
-            g.fill();
-            g.strokeStyle = 'rgba(40,24,12,.4)';
-            g.lineWidth = 1.4;
+        g.strokeStyle = 'rgba(70,40,18,.45)';
+        g.lineWidth = 1.6;
+        for (let i = 0; i < 12; i++) {
+            const a = (i / 12) * Math.PI * 2;
             g.beginPath();
             g.moveTo(Math.cos(a) * (DRUM_R - 6), Math.sin(a) * (DRUM_R - 6));
-            g.lineTo(Math.cos(a + 0.35) * (DRUM_R - 24), Math.sin(a + 0.35) * (DRUM_R - 24));
+            g.lineTo(Math.cos(a + 0.3) * (DRUM_R - 26), Math.sin(a + 0.3) * (DRUM_R - 26));
             g.stroke();
+            g.fillStyle = 'rgba(60,34,14,.5)';
+            g.beginPath();
+            g.arc(Math.cos(a) * (DRUM_R - 26), Math.sin(a) * (DRUM_R - 26), 2.6, 0, 7);
+            g.fill();
         }
 
-        g.strokeStyle = 'rgba(90,52,24,.35)';
-        g.lineWidth = 2;
-        g.beginPath();
-        g.moveTo(-16, -10);
-        g.lineTo(2, 0);
-        g.lineTo(-6, 18);
-        g.stroke();
-
-        if (pulse > 0.02) {
-            g.strokeStyle = 'rgba(255,214,150,' + (pulse * 0.65) + ')';
-            g.lineWidth = 3;
+        if (hit > 0.03) {
+            g.strokeStyle = 'rgba(255,214,150,' + (hit * 0.45).toFixed(3) + ')';
+            g.lineWidth = 5;
             g.beginPath();
-            g.arc(0, 0, DRUM_R + (1 - pulse) * 26, 0, 7);
+            g.arc(0, 0, DRUM_R - 24 + (1 - hit) * 14, 0, 7);
             g.stroke();
         }
         g.restore();
-        void now;
+    }
+
+    function drawHits(now) {
+        for (let i = rings.length - 1; i >= 0; i--) {
+            const r = rings[i];
+            const age = (now - r.born) / 460;
+            if (age >= 1) {
+                rings.splice(i, 1);
+                continue;
+            }
+            g.strokeStyle = 'rgba(255,206,140,' + (0.6 * (1 - age)).toFixed(3) + ')';
+            g.lineWidth = 4 * (1 - age) + 0.5;
+            g.beginPath();
+            g.arc(r.x, r.y, 24 + age * 76, 0, 7);
+            g.stroke();
+
+            g.globalAlpha = 1 - age;
+            g.fillStyle = '#ffe6bc';
+            g.font = '600 21px Consolas, monospace';
+            g.textAlign = 'center';
+            g.fillText('+' + r.gain, r.x, r.y - 22 - age * 34);
+            g.globalAlpha = 1;
+        }
+    }
+
+    function drawBits(now) {
+        for (let i = bits.length - 1; i >= 0; i--) {
+            const b = bits[i];
+            const age = (now - b.born) / b.life;
+            if (age >= 1) {
+                bits.splice(i, 1);
+                continue;
+            }
+            b.x += b.vx * 0.85;
+            b.y += b.vy * 0.85;
+            b.vy += 0.09;
+            g.globalAlpha = 1 - age;
+            g.fillStyle = b.color;
+            g.beginPath();
+            g.arc(b.x, b.y, 2.6 * (1 - age) + 0.7, 0, 7);
+            g.fill();
+        }
+        g.globalAlpha = 1;
+    }
+
+    function drawBankFlash(now) {
+        const age = (now - bankAt) / 700;
+        if (age < 0 || age >= 1) return;
+        g.globalAlpha = (1 - age) * 0.5;
+        g.strokeStyle = '#ffcf94';
+        g.lineWidth = 3;
+        g.strokeRect(8, 8, W - 16, H - 16);
+        g.globalAlpha = 1;
     }
 
     function canvasPoint(e) {
@@ -647,19 +641,16 @@
     }
 
     startBtn.addEventListener('click', () => {
-        if (A.audio) A.audio.tick(0.06);
-        if (!running) startGame();
+        if (A.audio) A.audio.tick(0.05);
+        startRun();
     });
+    bankBtn.addEventListener('click', bank);
     closeBtn.addEventListener('click', close);
 
     canvas.addEventListener('pointerdown', e => {
         e.preventDefault();
-        if (!running) {
-            startGame();
-            return;
-        }
         const p = canvasPoint(e);
-        catchAt(p.x, p.y);
+        tapAt(p.x, p.y);
     });
 
     overlay.addEventListener('pointerdown', e => {
@@ -670,10 +661,11 @@
         if (overlay.hidden) return;
         if (e.code === 'Space' || e.code === 'Enter') {
             e.preventDefault();
-            if (!running) startGame();
+            if (mode !== 'play') startRun();
         }
         if (e.code === 'Escape') close();
     });
 
+    paintStats();
     A.game = {open, close};
 })();
