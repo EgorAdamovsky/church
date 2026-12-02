@@ -10,26 +10,26 @@
     const closeBtn = document.getElementById('gClose');
 
     const W = canvas.width, H = canvas.height;
-    const BEAT = 545;
-    const BEATS = 24;
+    const ROUND = 30000;
 
-    let raf = 0, running = false, startT = 0, beatIdx = -1;
-    let score = 0, combo = 0, best = 0;
-    let lastBeatT = -9999, hitT = -9999, awarded = true;
-    let scoredBeat = -2;
-    let floats = [], sparks = [];
+    let raf = 0, running = false, awarded = true;
+    let roundStart = 0, endT = 0, nextSpawn = 0, lastFrame = 0;
+    let score = 0, caught = 0;
+    let lastHitT = -9999;
+    let spirits = [], sparks = [], floats = [];
 
     function open() {
         overlay.hidden = false;
-        hintEl.textContent = 'счёт: раз — два — три — четыре. бей, когда вспыхнет бубен';
-        startBtn.textContent = 'начать';
-        score = 0;
-        combo = 0;
         running = false;
         awarded = true;
-        floats = [];
+        score = 0;
+        caught = 0;
+        spirits = [];
         sparks = [];
+        floats = [];
         scoreNum.textContent = '0';
+        hintEl.textContent = 'бей по духам, пока они не растворились';
+        startBtn.textContent = 'начать';
         if (A.audio) A.audio.start();
         if (A.audio) A.audio.gameMode(true);
         if (!raf) raf = requestAnimationFrame(loop);
@@ -52,30 +52,47 @@
         floats.push({text, x, y, color: color || '#ffd9a0', born: performance.now()});
     }
 
+    function burst(x, y, n) {
+        const now = performance.now();
+        for (let i = 0; i < n; i++) {
+            const a = Math.random() * Math.PI * 2;
+            sparks.push({
+                x, y,
+                vx: Math.cos(a) * (1 + Math.random() * 3.4),
+                vy: Math.sin(a) * (1 + Math.random() * 3) - 1,
+                born: now,
+                life: 360 + Math.random() * 320
+            });
+        }
+    }
+
     function startGame() {
+        const now = performance.now();
         score = 0;
-        combo = 0;
-        best = 0;
-        floats = [];
+        caught = 0;
+        spirits = [];
         sparks = [];
-        beatIdx = -1;
-        startT = performance.now() + BEAT * 2;
+        floats = [];
+        roundStart = now;
+        endT = now + ROUND;
+        nextSpawn = now + 260;
+        lastFrame = 0;
+        lastHitT = -9999;
         running = true;
         awarded = false;
-        scoredBeat = -2;
-        hintEl.textContent = 'бей в такт, когда вспыхнет бубен';
+        hintEl.textContent = 'они приходят на стук бубна';
         startBtn.textContent = '…';
         scoreNum.textContent = '0';
         if (A.audio) {
             A.audio.start();
-            A.audio.drum(0.3, 1);
+            A.audio.drum(0.28, 1);
         }
         if (!raf) raf = requestAnimationFrame(loop);
     }
 
     function finish() {
         running = false;
-        hintEl.textContent = 'забрано · +' + score + ' духов';
+        hintEl.textContent = 'поймано ' + caught + ' · +' + score + ' духов';
         startBtn.textContent = 'ещё раз';
         if (!awarded) {
             awarded = true;
@@ -84,86 +101,95 @@
         }
     }
 
-    function tap() {
+    function spawn(now) {
+        const big = Math.random() < 0.12;
+        const r = big ? 34 : 20 + Math.random() * 10;
+        let x = 0, y = 0;
+        for (let tries = 0; tries < 14; tries++) {
+            x = 70 + Math.random() * (W - 140);
+            y = 62 + Math.random() * 296;
+            if (Math.hypot(x - 440, y - 250) > 112) break;
+        }
+        spirits.push({
+            x, y, r, big,
+            born: now,
+            life: big ? 2800 : 1900 + Math.random() * 1100,
+            ph: Math.random() * 6.28,
+            vx: (Math.random() - 0.5) * 0.035,
+            vy: (Math.random() - 0.5) * 0.018
+        });
+        const t = now - roundStart;
+        nextSpawn = now + Math.max(250, 720 - t * 0.015);
+    }
+
+    function tapAt(px, py) {
         if (!running) {
             startGame();
             return;
         }
-        const t = performance.now() - startT;
-        if (t < 0) {
-            addFloat('ждай', 440, 210, '#c98f7a');
-            return;
-        }
-        const idx = Math.round(t / BEAT);
-        const off = Math.abs(t - idx * BEAT);
         const now = performance.now();
-        hitT = now;
-
-        if (idx < 0 || idx >= BEATS) {
-            combo = 0;
-            addFloat('мимо', 440, 210, '#c98f7a');
-            return;
-        }
-        if (idx === scoredBeat) return;
-
-        let gain = 0, label = '', color = '#ffd9a0';
-        if (off < 100) {
-            gain = 3;
-            label = 'идеально';
-            color = '#ffe9b0';
-        } else if (off < 215) {
-            gain = 1;
-            label = 'в такт';
-            color = '#e8b887';
-        } else {
-            combo = 0;
-            addFloat('мимо', 440, 210, '#c98f7a');
-            if (A.audio) A.audio.rattle(0.08);
-            return;
-        }
-
-        combo++;
-        if (combo > best) best = combo;
-        if (combo > 0 && combo % 6 === 0) gain += 2;
-        score += gain;
-        scoredBeat = idx;
-        scoreNum.textContent = String(score);
-        hintEl.textContent = 'в такт · серия ' + combo;
-        addFloat(label + ' +' + gain, 300 + Math.random() * 280, 180 + Math.random() * 60, color);
-
-        for (let i = 0; i < 7; i++) {
-            const a = Math.random() * Math.PI * 2;
-            sparks.push({
-                x: 310, y: 330,
-                vx: Math.cos(a) * (1 + Math.random() * 3.4),
-                vy: Math.sin(a) * (1 + Math.random() * 3) - 1,
-                born: now, life: 380 + Math.random() * 300
+        lastHitT = now;
+        let hit = null;
+        if (px == null) {
+            let best = Infinity;
+            spirits.forEach(s => {
+                const left = s.life - (now - s.born);
+                if (left < best) {
+                    best = left;
+                    hit = s;
+                }
             });
+            if (hit) spirits.splice(spirits.indexOf(hit), 1);
+        } else {
+            for (let i = spirits.length - 1; i >= 0; i--) {
+                const s = spirits[i];
+                if (Math.hypot(px - s.x, py - (s.y + Math.sin(now / 420 + s.ph) * 6)) <= s.r + 18) {
+                    hit = s;
+                    spirits.splice(i, 1);
+                    break;
+                }
+            }
         }
 
-        if (A.audio) {
-            A.audio.drum(0.26, 1.5);
-            if (combo % 3 === 0) A.audio.rattle(0.06);
+        if (hit) {
+            const gain = hit.big ? 3 : 1;
+            score += gain;
+            caught++;
+            scoreNum.textContent = String(score);
+            addFloat('+' + gain, hit.x, hit.y - 8, hit.big ? '#ffe9b0' : '#ffd9a0');
+            burst(hit.x, hit.y, hit.big ? 18 : 9);
+            if (A.audio) {
+                A.audio.drum(hit.big ? 0.34 : 0.24, hit.big ? 1.5 : 1.2);
+                if (hit.big) A.audio.rattle(0.07);
+            }
+            if (caught % 5 === 0) hintEl.textContent = 'духи идут · ' + caught;
+        } else if (A.audio) {
+            A.audio.drum(0.12, 0.8);
         }
     }
 
     function loop(now) {
         raf = requestAnimationFrame(loop);
+        const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
+        lastFrame = now;
 
         if (running) {
-            const t = now - startT;
-            const idx = Math.floor(t / BEAT);
-            if (idx > beatIdx && idx >= 0) {
-                beatIdx = idx;
-                lastBeatT = now;
-                if (idx < BEATS) {
-                    if (A.audio) {
-                        A.audio.drum(0.2, 1);
-                        if (idx % 4 === 3) A.audio.rattle(0.055);
+            if (now >= endT) {
+                finish();
+            } else {
+                if (now >= nextSpawn) spawn(now);
+                for (let i = spirits.length - 1; i >= 0; i--) {
+                    const s = spirits[i];
+                    if (now - s.born >= s.life) {
+                        spirits.splice(i, 1);
+                        continue;
                     }
+                    s.x += s.vx * dt;
+                    s.y += s.vy * dt;
+                    if (s.x < s.r + 26 || s.x > W - s.r - 26) s.vx *= -1;
+                    if (s.y < s.r + 40 || s.y > 392 - s.r) s.vy *= -1;
                 }
             }
-            if (t > BEATS * BEAT + 320) finish();
         }
 
         draw(now);
@@ -179,7 +205,6 @@
         g.fillStyle = glow;
         g.fillRect(0, 0, W, H);
 
-        // земля
         g.save();
         g.translate(440, 486);
         g.scale(1, 0.24);
@@ -192,7 +217,6 @@
         g.fill();
         g.restore();
 
-        // искры
         const dt = 1 / 60;
         for (let i = sparks.length - 1; i >= 0; i--) {
             const s = sparks[i];
@@ -212,8 +236,7 @@
         }
         g.globalAlpha = 1;
 
-        const pulse = Math.max(0, 1 - (now - lastBeatT) / 360);
-        const recentHit = Math.max(0, 1 - (now - hitT) / 220);
+        const pulse = Math.max(0, 1 - (now - lastHitT) / 300);
         const bob = running
             ? Math.sin(now / 210) * 3 + pulse * 5
             : Math.sin(now / 640) * 2.2;
@@ -221,10 +244,10 @@
             ? Math.sin(now / 430) * 0.035 + Math.sin(now / 170) * 0.012
             : Math.sin(now / 900) * 0.015;
 
-        drawShaman(now, bob - recentHit * 9, sway, pulse, recentHit);
-        drawBeatMeter(now);
+        drawShaman(now, bob - pulse * 9, sway, pulse, pulse);
+        drawSpirits(now);
+        if (running) drawHud(now);
 
-        // летящие оценки
         for (let i = floats.length - 1; i >= 0; i--) {
             const f = floats[i];
             const age = (now - f.born) / 1100;
@@ -241,42 +264,72 @@
         g.globalAlpha = 1;
     }
 
-    function drawBeatMeter(now) {
-        if (!running) return;
-        const t = now - startT;
-        const bt = t / BEAT;
-        const names = ['раз', 'два', 'три', 'четыре'];
-        g.save();
-        g.textAlign = 'center';
-        if (t < 0) {
-            g.fillStyle = 'rgba(255,214,160,.92)';
-            g.font = '700 52px Consolas, monospace';
-            g.fillText(String(Math.max(1, Math.ceil(-bt))), 440, 96);
-            g.font = '600 15px Consolas, monospace';
-            g.fillText('готовься', 440, 126);
-        } else if (bt < BEATS) {
-            const idx = Math.floor(bt);
-            const frac = bt - idx;
-            g.font = '600 12px Consolas, monospace';
-            g.fillStyle = 'rgba(220,196,160,.62)';
-            g.fillText('счёт', 440, 34);
-            for (let i = 0; i < 4; i++) {
-                const active = i === idx % 4;
-                g.fillStyle = active
-                    ? 'rgba(255,205,132,' + (0.95 - frac * 0.35) + ')'
-                    : 'rgba(180,150,110,.34)';
-                g.font = (active ? '700 24px ' : '600 18px ') + 'Consolas, monospace';
-                g.fillText(names[i], 320 + i * 80, 70);
+    function drawSpirits(now) {
+        for (const s of spirits) {
+            const age = (now - s.born) / s.life;
+            if (age >= 1) continue;
+            const fade = Math.min(1, age * 6) * Math.min(1, (1 - age) * 4);
+            const y = s.y + Math.sin(now / 420 + s.ph) * 6;
+            const R = s.r;
+
+            const grd = g.createRadialGradient(s.x, y, R * 0.2, s.x, y, R * 2.4);
+            grd.addColorStop(0, 'rgba(255,236,190,' + (0.55 * fade) + ')');
+            grd.addColorStop(0.4, 'rgba(255,170,80,' + (0.22 * fade) + ')');
+            grd.addColorStop(1, 'rgba(255,140,60,0)');
+            g.fillStyle = grd;
+            g.beginPath();
+            g.arc(s.x, y, R * 2.4, 0, 7);
+            g.fill();
+
+            g.globalAlpha = fade;
+            g.fillStyle = s.big ? '#ffe6ad' : '#f7c887';
+            g.beginPath();
+            g.arc(s.x, y, R * 0.42, 0, 7);
+            g.fill();
+
+            g.strokeStyle = 'rgba(255,200,130,.55)';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.arc(s.x, y, R, 0, 7);
+            g.stroke();
+
+            g.fillStyle = 'rgba(70,32,10,.7)';
+            g.beginPath();
+            g.arc(s.x - R * 0.2, y - R * 0.08, R * 0.09, 0, 7);
+            g.fill();
+            g.beginPath();
+            g.arc(s.x + R * 0.2, y - R * 0.08, R * 0.09, 0, 7);
+            g.fill();
+
+            if (s.big) {
+                g.strokeStyle = 'rgba(255,220,150,.5)';
+                g.lineWidth = 1.5;
+                g.beginPath();
+                g.arc(s.x, y, R * 1.35, 0, 7);
+                g.stroke();
             }
-            const off = Math.abs(bt - Math.round(bt));
-            if (off < 0.15 && Math.round(bt) < BEATS) {
-                g.globalAlpha = 0.5 + 0.5 * (1 - off / 0.15);
-                g.fillStyle = '#ffe0a8';
-                g.font = '700 28px Consolas, monospace';
-                g.fillText('БЕЙ', 440, 172);
-                g.globalAlpha = 1;
-            }
+            g.globalAlpha = 1;
         }
+    }
+
+    function drawHud(now) {
+        const left = Math.max(0, endT - now);
+        const frac = Math.max(0, Math.min(1, left / ROUND));
+        g.save();
+        g.fillStyle = 'rgba(255,214,160,.14)';
+        g.fillRect(40, 26, W - 80, 5);
+        const bar = g.createLinearGradient(40, 0, W - 40, 0);
+        bar.addColorStop(0, '#ffb464');
+        bar.addColorStop(1, '#ffe0a8');
+        g.fillStyle = bar;
+        g.fillRect(40, 26, (W - 80) * frac, 5);
+
+        g.fillStyle = 'rgba(220,196,160,.72)';
+        g.font = '600 13px Consolas, monospace';
+        g.textAlign = 'left';
+        g.fillText('зов духов', 40, 54);
+        g.textAlign = 'right';
+        g.fillText((left / 1000).toFixed(1) + ' с', W - 40, 54);
         g.restore();
     }
 
@@ -564,6 +617,14 @@
         g.restore();
     }
 
+    function canvasPoint(e) {
+        const r = canvas.getBoundingClientRect();
+        return {
+            x: (e.clientX - r.left) * (W / r.width),
+            y: (e.clientY - r.top) * (H / r.height)
+        };
+    }
+
     startBtn.addEventListener('click', () => {
         if (A.audio) A.audio.tick(0.06);
         if (!running) startGame();
@@ -571,7 +632,8 @@
     closeBtn.addEventListener('click', close);
     canvas.addEventListener('pointerdown', e => {
         e.preventDefault();
-        tap();
+        const p = canvasPoint(e);
+        tapAt(p.x, p.y);
     });
     overlay.addEventListener('pointerdown', e => {
         if (e.target === overlay) close();
@@ -580,7 +642,7 @@
         if (overlay.hidden) return;
         if (e.code === 'Space' || e.code === 'Enter') {
             e.preventDefault();
-            if (!running) startGame(); else tap();
+            tapAt(null, null);
         }
         if (e.code === 'Escape') close();
     });

@@ -2,6 +2,7 @@
   const A = window.ALTAR;
   let ctx = null, master = null, bus = null;
   let started = false, loopTimer = null, beat = 0, windGain = null, loopPaused = false;
+  let musicBuffer = null, musicSrc = null, musicGain = null, musicWanted = false, musicFetching = false;
 
   let enabled = localStorage.getItem('altar.muted') !== '1';
 
@@ -19,6 +20,9 @@
     bus = ctx.createGain();
     bus.gain.value = 0.9;
     bus.connect(master);
+    musicGain = ctx.createGain();
+    musicGain.gain.value = 0.7;
+    musicGain.connect(bus);
     startWind();
     return ctx;
   }
@@ -38,7 +42,7 @@
     const f = ctx.createBiquadFilter();
     f.type = 'lowpass'; f.frequency.value = 420; f.Q.value = 0.6;
     windGain = ctx.createGain();
-    windGain.gain.value = 0.075;
+    windGain.gain.value = 0.045;
     const lfo = ctx.createOscillator();
     lfo.frequency.value = 0.07;
     const lg = ctx.createGain(); lg.gain.value = 0.05;
@@ -161,6 +165,46 @@
     o.stop(t + dur + 0.05); o2.stop(t + dur + 0.05); lfo.stop(t + dur + 0.05); breath.stop(t + dur + 0.05);
   }
 
+  // готовая петля, собранная из тех же примитивных инструментов;
+  // файл лежит локально, без CDN и внешних сервисов
+  function playMusic() {
+    if (!ctx || !musicBuffer || musicSrc || !enabled) return;
+    musicSrc = ctx.createBufferSource();
+    musicSrc.buffer = musicBuffer;
+    musicSrc.loop = true;
+    musicSrc.connect(musicGain);
+    musicSrc.start();
+  }
+
+  function startMusic() {
+    if (!ctx || !enabled) return;
+    musicWanted = true;
+    if (musicBuffer) {
+      playMusic();
+      return;
+    }
+    if (musicFetching) return;
+    musicFetching = true;
+    fetch('audio/altar-loop.mp3')
+      .then(r => {
+        if (!r.ok) throw new Error('http');
+        return r.arrayBuffer();
+      })
+      .then(ab => new Promise((res, rej) => {
+        ctx.decodeAudioData(ab, res, rej);
+      }))
+      .then(buf => {
+        musicBuffer = buf;
+        if (musicWanted && enabled) playMusic();
+      })
+      .catch(() => {
+        startLoop();
+      })
+      .finally(() => {
+        musicFetching = false;
+      });
+  }
+
   const PENTA = [174.6, 196, 220, 261.6, 293.7];
 
   function startLoop() {
@@ -184,7 +228,7 @@
   function start() {
     if (!enabled) return;
     if (!makeCtx()) return;
-    startLoop();
+    startMusic();
     started = true;
   }
 
@@ -205,7 +249,12 @@
     get enabled() { return enabled; },
     get ready() { return started; },
     drum, rattle, tick, flute,
-    gameMode(on) { loopPaused = !!on; },
+    gameMode(on) {
+      loopPaused = !!on;
+      if (musicGain && ctx) {
+        musicGain.gain.linearRampToValueAtTime(on ? 0.16 : 0.7, ctx.currentTime + 0.35);
+      }
+    },
     suspend() { if (master && ctx) master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.2); },
     resume() { if (master && ctx && enabled) master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.2); }
   };
