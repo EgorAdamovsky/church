@@ -1044,7 +1044,10 @@
             if (p <= 0) {
                 c.fade -= dt * 0.75;
                 c.group.scale.setScalar(Math.max(0, c.fade));
-                if (c.fade <= 0) dead.push(id);
+                if (c.fade <= 0) {
+                    dead.push(id);
+                    deleteNote(id);
+                }
                 return;
             }
             A.candleUpdate(c, p, t);
@@ -1059,12 +1062,29 @@
     }
 
     // ---------- данные ----------
+    const deleting = new Set();
+
+    function deleteNote(id) {
+        if (deleting.has(id)) return;
+        deleting.add(id);
+        fetch(DB + '/notes/' + id + '.json', {method: 'DELETE'})
+            .catch(() => {})
+            .then(() => deleting.delete(id));
+    }
+
     async function load() {
         try {
             const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
             if (!r.ok) return;
             const data = (await r.json()) || {};
             const now = Date.now();
+            const expired = Object.keys(data).filter(id => {
+                const n = data[id] || {};
+                const raw = Number(n.days);
+                const days = isFinite(raw) && raw >= MIN_DAYS && raw <= MAX_DAYS ? Math.round(raw) : BASE_DAYS;
+                const created = Number(n.createdAt);
+                return isFinite(created) && now - created >= days * DAY;
+            });
             const notes = Object.keys(data).map(id => {
                 const n = data[id] || {};
                 const raw = Number(n.days);
@@ -1102,6 +1122,7 @@
             });
             assignLights();
             updatePlace();
+            expired.forEach(deleteNote);
         } catch (_) {
         }
     }
