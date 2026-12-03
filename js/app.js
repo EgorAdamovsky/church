@@ -1331,7 +1331,8 @@
         // ярус ели: рваный край со свисающими концами, а не гладкий конус
         function skirt(cx, cy, cz, rad, drop, c, s, segs) {
             segs = segs || 10;
-            const apex = cy + drop * 0.45;
+            const apex = cy + drop * 0.2;
+            const under = cy - drop * 0.55;
             const ring = [];
             for (let i = 0; i < segs; i++) {
                 const a = (i / segs) * 6.2832 + rr() * 0.22;
@@ -1341,6 +1342,7 @@
             for (let i = 0; i < segs; i++) {
                 const a = ring[i], b = ring[(i + 1) % segs];
                 tri(cx, apex, cz, cx + b[0], b[1], cz + b[2], cx + a[0], a[1], cz + a[2], c, s);
+                tri(cx, under, cz, cx + a[0], a[1], cz + a[2], cx + b[0], b[1], cz + b[2], c, s * 0.7);
             }
         }
 
@@ -1369,7 +1371,7 @@
         }
 
         const NEEDLE = [0x1d3a22, 0x224026, 0x193420, 0x27452a, 0x1f3c24];
-        const LEAF = [0x2a4227, 0x314a2c, 0x243a22, 0x38502f, 0x2d4529];
+        const LEAF = [0x20351f, 0x263c24, 0x1a2c1a, 0x2c4229, 0x223624];
         const BARK = [0x2a1f16, 0x241a12, 0x2f2317];
         const pick = (list, r) => new THREE.Color(list[(r() * list.length) | 0]);
 
@@ -1381,51 +1383,67 @@
             const tone = pick(NEEDLE, r0);
             const bark = pick(BARK, r0);
             const tipX = x + (r0() - 0.5) * h * 0.08, tipZ = z + (r0() - 0.5) * h * 0.08;
-            taper(x, base - 0.3, z, tipX, base + h * 0.99, tipZ,
+            taper(x, base - 0.3, z, tipX, base + h * 0.86, tipZ,
                 0.16 * scale, 0.04 * scale, bark, 0.9, 6);
-            const tiers = lite ? 5 : 8 + ((r0() * 3) | 0);
+            const tiers = lite ? 7 : 10 + ((r0() * 3) | 0);
             for (let l = 0; l < tiers; l++) {
                 const t = l / (tiers - 1);
-                const y = base + h * (0.15 + t * 0.78);
+                const y = base + h * (0.12 + t * 0.8);
                 const rad = h * 0.33 * Math.pow(1 - t * 0.9, 0.85) + 0.3;
                 skirt(x + (r0() - 0.5) * 0.12, y, z + (r0() - 0.5) * 0.12, rad,
-                    h * (0.09 - t * 0.02) + 0.34, tone, 0.66 + t * 0.62, lite ? 7 : 10);
+                    h * (0.085 - t * 0.018) + 0.3, tone, 0.66 + t * 0.62, lite ? 7 : 10);
             }
             skirt(x, base + h * 0.9, z, h * 0.085, h * 0.11, tone, 1.25, lite ? 5 : 8);
         }
 
         // лиственное: ствол, сучья и крона из комьев
+        // лиственное: ствол, сучья и сгустки листвы на концах сучьев.
+        // Одна общая крона из крупных комьев у близких деревьев слипалась
+        // в гранёный валун, поэтому листва набирается по сукам
         function broadleaf(x, z, scale, lite) {
             const base = groundHeight(x, z);
             const r0 = A.mulberry32((((x * 6151) | 0) ^ ((z * 7691) | 0) ^ 0x51ed) >>> 0);
             const h = (6 + r0() * 5) * scale;
             const tone = pick(LEAF, r0);
             const bark = pick(BARK, r0);
-            const trunkH = h * (0.42 + r0() * 0.12);
-            const tw = 0.2 * scale;
+            const trunkH = h * (0.32 + r0() * 0.1);
+            const tw = 0.21 * scale;
             const lean = (r0() - 0.5) * 0.5;
-            taper(x, base - 0.3, z, x + lean, base + trunkH + 0.5, z + lean * 0.6,
-                tw, tw * 0.42, bark, 0.95, 6);
-            const arms = lite ? 0 : 3 + ((r0() * 2) | 0);
-            for (let b = 0; b < arms; b++) {
-                const a = (b / arms) * 6.2832 + r0();
-                const len = h * (0.2 + r0() * 0.12);
-                const sx = x + lean * 0.6, sy = base + trunkH * (0.6 + r0() * 0.25), sz = z + lean * 0.36;
-                taper(sx, sy, sz,
-                    sx + Math.cos(a) * len * 0.85, sy + len * 0.8, sz + Math.sin(a) * len * 0.85,
-                    tw * 0.55, tw * 0.2, bark, 0.95, 5);
+            const cr = h * 0.36;
+            const top = base + trunkH;
+
+            taper(x, base - 0.3, z, x + lean, top, z + lean * 0.6,
+                tw, tw * 0.5, bark, 0.95, 6);
+
+            const limbs = lite ? 3 : 5 + ((r0() * 2) | 0);
+            for (let b = 0; b < limbs; b++) {
+                const a = (b / limbs) * 6.2832 + r0() * 0.7;
+                const len = cr * (0.5 + r0() * 0.3);
+                const ex = x + lean + Math.cos(a) * len * 0.78;
+                const ey = top + len * (0.55 + r0() * 0.35);
+                const ez = z + lean * 0.6 + Math.sin(a) * len * 0.78;
+                taper(x + lean * 0.8, top - h * 0.04, z + lean * 0.5, ex, ey, ez,
+                    tw * 0.62, tw * 0.2, bark, 0.95, 5);
+                // сгусток листвы на конце сука
+                const cn = lite ? 4 : 6 + ((r0() * 3) | 0);
+                const csz = cr * (0.24 + r0() * 0.09);
+                for (let u = 0; u < cn; u++) {
+                    const ua = r0() * 6.2832, ud = csz * (0.3 + r0() * 0.7);
+                    const sz = csz * (0.48 + r0() * 0.34);
+                    lump(ex + Math.cos(ua) * ud, ey + (r0() - 0.4) * csz * 0.9, ez + Math.sin(ua) * ud,
+                        sz, sz * 0.85, sz, tone, 0.72 + r0() * 0.45, (b * 7 + u) * 1.7,
+                        lite ? 4 : 5, lite ? 4 : 4);
+                }
             }
-            // крона из многих мелких комьев: крупные читались валунами
-            const n = lite ? 4 : 9 + ((r0() * 4) | 0);
-            const cy = base + trunkH + h * 0.26;
-            const cr = h * 0.3;
-            for (let b = 0; b < n; b++) {
-                const a = r0() * 6.2832;
-                const rad = cr * Math.sqrt(r0()) * 0.95;
-                const size = cr * (0.32 + r0() * 0.22);
-                lump(x + lean + Math.cos(a) * rad, cy + (r0() - 0.4) * cr * 0.8, z + Math.sin(a) * rad,
-                    size, size * 0.82, size, tone, 0.8 + r0() * 0.45, b * 1.7,
-                    lite ? 5 : 8, lite ? 4 : 6);
+            // сгусток на макушке: без него посередине кроны сквозит
+            const cn0 = lite ? 4 : 7;
+            for (let u = 0; u < cn0; u++) {
+                const ua = r0() * 6.2832, ud = cr * (0.1 + r0() * 0.25);
+                const sz = cr * (0.26 + r0() * 0.12);
+                lump(x + lean + Math.cos(ua) * ud, top + cr * 0.5 + (r0() - 0.4) * cr * 0.3,
+                    z + lean * 0.6 + Math.sin(ua) * ud,
+                    sz, sz * 0.85, sz, tone, 0.78 + r0() * 0.4, (99 + u) * 1.7,
+                    lite ? 4 : 5, lite ? 4 : 4);
             }
         }
 
@@ -1484,21 +1502,16 @@
 
         // дальний лес: три гряды тех же деревьев, только проще по геометрии —
         // на горизонте силуэты стволов, а не пирамидки
-        const rings = [
-            {r: 128, n: 300, h0: 10, h1: 20},
-            {r: 184, n: 260, h0: 12, h1: 22},
-            {r: 248, n: 220, h0: 13, h1: 24}
-        ];
-        rings.forEach(ring => {
-            for (let i = 0; i < ring.n; i++) {
-                const a = rr() * 6.2832;
-                const rad = ring.r * (0.88 + rr() * 0.26);
-                const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-                const scale = (ring.h0 + rr() * (ring.h1 - ring.h0)) / 10;
-                if (rr() < 0.62) conifer(x, z, scale, true);
-                else broadleaf(x, z, scale * 1.05, true);
-            }
-        });
+        // дальняя гряда одна, но полноценными деревьями: упрощённые кольца
+        // на горизонте схлопывались в плоские шайбы на палках
+        for (let i = 0; i < 280; i++) {
+            const a = rr() * 6.2832;
+            const rad = 132 * (0.92 + rr() * 0.16);
+            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+            const scale = (11 + rr() * 9) / 10;
+            if (rr() < 0.62) conifer(x, z, scale, false);
+            else broadleaf(x, z, scale * 1.05, false);
+        }
 
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
@@ -1587,6 +1600,202 @@
             log.rotation.y = rr() * 6.28;
             scene.add(log);
         }
+    })();
+
+    // ---------- камни ----------
+    // валуны, группы камней и пни: поляна без них выглядела выстриженной
+    (function rocks() {
+        const rr = A.mulberry32(4477);
+        const pos = [], col = [];
+
+        const ROCK = [0x4b524c, 0x424944, 0x555c54, 0x474e49, 0x3c433f];
+        const MOSS = [0x24301f, 0x2a3623, 0x1e2a1c];
+        const BARK = [0x2a1f16, 0x241a12, 0x2f2317];
+
+        function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c) {
+            pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+            col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b);
+        }
+
+        // валун: мятая сфера, вросшая в землю, сверху мох
+        function boulder(cx, cz, rad, squash, mossy, U, V) {
+            U = U || 13;
+            V = V || 9;
+            const base = groundHeight(cx, cz);
+            const seed = rr() * 40;
+            const ca = Math.cos(seed), sa = Math.sin(seed);
+            const tone = new THREE.Color(ROCK[(rr() * ROCK.length) | 0]);
+            const moss = new THREE.Color(MOSS[(rr() * MOSS.length) | 0]);
+            const ry = rad * squash;
+            const cy = base + ry * 0.58;
+            const pts = [];
+            for (let v = 0; v <= V; v++) {
+                const th = (v / V) * Math.PI;
+                for (let u = 0; u < U; u++) {
+                    const ph = (u / U) * 6.2832;
+                    const nx = Math.sin(th) * Math.cos(ph), ny = Math.cos(th), nz = Math.sin(th) * Math.sin(ph);
+                    const k = 1
+                        + A.noise3(nx * 1.7 + seed, ny * 1.7 - seed * 0.6, nz * 1.7 + seed * 0.3) * 0.3
+                        + A.noise3(nx * 4.3 - seed * 0.7, ny * 4.3, nz * 4.3 + seed) * 0.08;
+                    const px = nx * ca - nz * sa, pz = nx * sa + nz * ca;
+                    const c = tone.clone().multiplyScalar(0.78 + (k - 1) * 0.55 + rr() * 0.12);
+                    const up = Math.max(0, Math.min(1, (ny - 0.1) / 0.65));
+                    if (mossy && up > 0) c.lerp(moss, up * 0.8);
+                    pts.push([
+                        cx + px * rad * k, cy + ny * ry * k, cz + pz * rad * k, c
+                    ]);
+                }
+            }
+            for (let v = 0; v < V; v++) {
+                for (let u = 0; u < U; u++) {
+                    const i0 = v * U + u, i1 = v * U + (u + 1) % U;
+                    const i2 = (v + 1) * U + u, i3 = (v + 1) * U + (u + 1) % U;
+                    const p0 = pts[i0], p1 = pts[i1], p2 = pts[i2], p3 = pts[i3];
+                    tri(p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p1[0], p1[1], p1[2], p0[3]);
+                    tri(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2], p1[3]);
+                }
+            }
+        }
+
+        // пень: короткий ствол со сколотым верхом и светлым срезом
+        function stump(cx, cz, h, rad) {
+            const base = groundHeight(cx, cz);
+            const bark = new THREE.Color(BARK[(rr() * BARK.length) | 0]);
+            const cut = new THREE.Color(0x6b5a3e).multiplyScalar(0.55 + rr() * 0.2);
+            const sides = 7;
+            const rim = [];
+            for (let i = 0; i < sides; i++) {
+                const a = (i / sides) * 6.2832 + rr() * 0.2;
+                const k = 0.82 + rr() * 0.3;
+                rim.push([Math.cos(a) * rad * k, base + h * (0.78 + rr() * 0.22), Math.sin(a) * rad * k]);
+            }
+            for (let i = 0; i < sides; i++) {
+                const a = rim[i], b = rim[(i + 1) % sides];
+                tri(cx + a[0] * 0.9, base - 0.15, cz + a[2] * 0.9,
+                    cx + b[0] * 0.75, base + h * 0.55, cz + b[2] * 0.75,
+                    cx + b[0], b[1], cz + b[2], bark);
+                tri(cx + a[0] * 0.9, base - 0.15, cz + a[2] * 0.9,
+                    cx + a[0], a[1], cz + a[2],
+                    cx + b[0] * 0.75, base + h * 0.55, cz + b[2] * 0.75, bark);
+                tri(cx, a[1] - h * 0.06, cz, cx + b[0], b[1], cz + b[2], cx + a[0], a[1], cz + a[2], cut);
+            }
+        }
+
+        function place(cx, cz, rad, squash, mossy) {
+            if (nearCable(cx, cz, rad * 1.2 + 0.5)) return;
+            boulder(cx, cz, rad, squash, mossy);
+        }
+
+        // группы валунов на поляне
+        for (let g = 0; g < 14; g++) {
+            const ga = rr() * 6.2832;
+            const gr = 13 + Math.pow(rr(), 0.8) * 34;
+            const gx = Math.cos(ga) * gr, gz = Math.sin(ga) * gr;
+            const n = 2 + ((rr() * 3) | 0);
+            const size = 1.2 + rr() * 1.6;
+            for (let i = 0; i < n; i++) {
+                const a = rr() * 6.2832;
+                const d = rr() * size * 1.9;
+                place(gx + Math.cos(a) * d, gz + Math.sin(a) * d,
+                    size * (0.5 + rr() * 0.6), 0.45 + rr() * 0.45, rr() < 0.75);
+            }
+        }
+        // одиночные валуны по поляне
+        for (let i = 0; i < 16; i++) {
+            const a = rr() * 6.2832;
+            const r = 13 + Math.pow(rr(), 0.9) * 44;
+            place(Math.cos(a) * r, Math.sin(a) * r, 0.8 + rr() * 1.4, 0.45 + rr() * 0.5, rr() < 0.7);
+        }
+        // камни в лесу
+        for (let i = 0; i < 46; i++) {
+            const a = rr() * 6.2832;
+            const r = 62 + rr() * 56;
+            place(Math.cos(a) * r, Math.sin(a) * r, 0.6 + rr() * 1.3, 0.45 + rr() * 0.5, rr() < 0.8);
+        }
+        // мелочь под ногами
+        for (let i = 0; i < 110; i++) {
+            const a = rr() * 6.2832;
+            const r = 12.6 + Math.pow(rr(), 0.7) * 40;
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            if (nearCable(x, z, 0.9)) continue;
+            boulder(x, z, 0.12 + rr() * 0.22, 0.5 + rr() * 0.35, rr() < 0.5, 8, 6);
+        }
+        // пни
+        for (let i = 0; i < 6; i++) {
+            const a = rr() * 6.2832;
+            const r = 19 + rr() * 34;
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            if (nearCable(x, z, 1.4)) continue;
+            stump(x, z, 0.5 + rr() * 0.5, 0.24 + rr() * 0.14);
+        }
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+            vertexColors: true, roughness: 1, metalness: 0, flatShading: true
+        }));
+        mesh.frustumCulled = false;
+        scene.add(mesh);
+    })();
+
+    // ---------- дальний лес ----------
+    // за последней грядой читался край карты: голая плоскость до горизонта.
+    // Три полосы силуэтов уходят в дымку и закрывают горизонт
+    (function farForest() {
+        const rr = A.mulberry32(6621);
+        const pos = [], col = [];
+        const ground = -6.5;
+
+        function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c) {
+            pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+            col.push(c.r, c.g, c.b, c.r, c.g, c.b, c.r, c.g, c.b);
+        }
+
+        // силуэт ели: три яруса конусов без дна, по несколько треугольников на ярус
+        function sil(cx, cz, h, rad, c) {
+            const tiers = 4, sides = 5;
+            for (let i = 0; i < tiers; i++) {
+                const t = i / tiers;
+                const y0 = ground + h * (0.12 + t * 0.7);
+                const r = rad * (1 - t * 0.62);
+                const apex = y0 + h * (0.28 - t * 0.06);
+                const rot = rr() * 6.2832;
+                for (let k = 0; k < sides; k++) {
+                    const a0 = rot + (k / sides) * 6.2832;
+                    const a1 = rot + ((k + 1) / sides) * 6.2832;
+                    const j0 = r * (0.85 + rr() * 0.3), j1 = r * (0.85 + rr() * 0.3);
+                    tri(cx + Math.cos(a0) * j0, y0, cz + Math.sin(a0) * j0,
+                        cx + Math.cos(a1) * j1, y0, cz + Math.sin(a1) * j1,
+                        cx, apex, cz, c);
+                }
+            }
+        }
+
+        const bands = [
+            {r: 168, n: 210, h0: 15, h1: 23, c: 0x0e1518},
+            {r: 214, n: 190, h0: 17, h1: 27, c: 0x0c1216},
+            {r: 268, n: 160, h0: 19, h1: 31, c: 0x0a0f14}
+        ];
+        bands.forEach(band => {
+            for (let i = 0; i < band.n; i++) {
+                const a = (i / band.n) * 6.2832 + rr() * 0.03;
+                const rad = band.r * (0.94 + rr() * 0.12);
+                const h = band.h0 + rr() * (band.h1 - band.h0);
+                sil(Math.cos(a) * rad, Math.sin(a) * rad, h, h * 0.33,
+                    new THREE.Color(band.c).multiplyScalar(0.85 + rr() * 0.3));
+            }
+        });
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
+            vertexColors: true, side: THREE.DoubleSide, fog: true
+        }));
+        mesh.frustumCulled = false;
+        scene.add(mesh);
     })();
 
     (function hills() {
