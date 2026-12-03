@@ -8,7 +8,7 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3', gain: 0.34, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3', gain: 0.24, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';
@@ -229,6 +229,20 @@
 
   const PENTA = [174.6, 196, 220, 261.6, 293.7];
 
+  // живой ритм игры: тот же бубен, что звучит в треке, но удар точно
+  // совпадает с рождением руны, а с серией добавляются слои
+  function pulse(step, level) {
+    if (!ctx || !enabled) return;
+    const b = ((step % 4) + 4) % 4;
+    const heat = Math.min(3, Math.floor((level || 0) / 7));
+    drum(b === 0 ? 0.30 : 0.17, b === 0 ? 0.94 : 1.28);
+    if (b === 2) drum(0.09, 1.62);
+    rattle(0.018 + heat * 0.007);
+    if (b === 0 && heat > 0) flute(PENTA[heat % PENTA.length], 0.8, 0.022 + heat * 0.008);
+    if (b % 2 === 1) tick(0.014 + heat * 0.004);
+    if (heat > 1 && b === 3) rattle(0.03);
+  }
+
   function startLoop() {
     if (loopTimer || !ctx) return;
     beat = 0;
@@ -271,7 +285,7 @@
     start, toggle,
     get enabled() { return enabled; },
     get ready() { return started; },
-    drum, rattle, tick, flute,
+    drum, rattle, tick, flute, pulse,
     gameMode(on) {
       loopPaused = !!on;
       setTrack(on ? 'drums' : 'path');

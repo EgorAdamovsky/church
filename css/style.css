@@ -355,7 +355,7 @@ body::after {
     font-variant-numeric: tabular-nums;
 }
 
-#closeForm, #gClose {
+#closeForm {
     position: absolute;
     top: 14px;
     right: 14px;
@@ -373,7 +373,7 @@ body::after {
     transition: color .18s, border-color .18s, background .18s;
 }
 
-#closeForm:hover, #gClose:hover {
+#closeForm:hover {
     color: #ffe0b8;
     border-color: rgba(255, 180, 100, .4);
     background: rgba(255, 180, 100, .08);
@@ -619,6 +619,14 @@ body::after {
     background: #191410;
 }
 
+.gName {
+    font-size: 11px;
+    letter-spacing: .22em;
+    text-transform: uppercase;
+    color: #b08a5f;
+    white-space: nowrap;
+}
+
 .gStat {
     display: flex;
     align-items: baseline;
@@ -637,22 +645,29 @@ body::after {
 }
 
 #gameTop #gBank {
+    min-width: 132px;
+    height: 40px;
     margin-left: auto;
-    height: 38px;
     padding: 0 18px;
 }
 
 #gStage {
     position: relative;
+    display: flex;
+    justify-content: center;
     background: #0a0807;
 }
 
 #shaman {
     display: block;
-    width: 100%;
+    width: auto;
     height: auto;
+    max-width: 100%;
+    max-height: calc(100dvh - 150px);
+    margin: 0 auto;
     touch-action: none;
     cursor: crosshair;
+    outline: none;
 }
 
 #gOverlay {
@@ -709,17 +724,30 @@ body::after {
     margin-top: 4px;
 }
 
-#gClose {
-    top: 8px;
-    right: 8px;
-    z-index: 5;
+#gLeave {
+    padding: 2px 4px;
+    border: 0;
+    border-bottom: 1px dotted rgba(200, 168, 120, .45);
+    background: none;
+    color: #a08a6c;
+    font: inherit;
+    font-size: 12px;
+    letter-spacing: .06em;
+    cursor: pointer;
+    transition: color .16s, border-color .16s;
+}
+
+#gLeave:hover {
+    color: #ffd6a4;
+    border-color: rgba(255, 190, 120, .9);
 }
 
 #gameBottom {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: 14px;
-    padding: 10px 18px 12px;
+    padding: 8px 18px;
     border-top: 1px solid #2b2118;
     font-size: 11px;
     letter-spacing: .04em;
@@ -1076,7 +1104,7 @@ body::after {
 
     #gameTop {
         gap: 12px;
-        padding: 10px 52px 10px 14px;
+        padding: 10px 14px;
     }
 
     .gStat b {
@@ -1086,6 +1114,11 @@ body::after {
     #gameTop #gBank {
         height: 36px;
         padding: 0 14px;
+        min-width: 0;
+    }
+
+    .gName {
+        display: none;
     }
 
     #gOverlay p {

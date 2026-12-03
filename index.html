@@ -4,76 +4,76 @@
     <meta charset="UTF-8"/>
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <meta name="theme-color" content="#08090d"/>
-    <title>Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=56"/>
+    <title data-str="pageTitle">Алтарь</title>
+    <link rel="stylesheet" href="css/style.css?v=58"/>
 </head>
 <body>
 <div id="scene"></div>
-<button id="sound" type="button" aria-label="Звук" title="звук">♪</button>
-<button id="adminEntry" type="button" aria-label="Хранилище" title="хранилище">⚙</button>
+<button id="sound" type="button" aria-label="Звук" title="звук" data-str-aria="sound.label" data-str-title="sound.titleOn">♪</button>
+<button id="adminEntry" type="button" aria-label="Хранилище" title="хранилище" data-str-aria="admin.label" data-str-title="admin.label">⚙</button>
 <div id="tip"><span id="who"></span><span id="what"></span><span id="tipBurn"></span></div>
 
 <button id="startForm" type="button">
-    <span class="sfMain">оставить записку</span>
-    <span class="count">очки духов <b id="spiritCount">0</b></span>
+    <span class="sfMain" data-str="start.main">оставить записку</span>
+    <span class="count"><span data-str="start.spirits">очки духов</span> <b id="spiritCount">0</b></span>
 </button>
 
 <div id="formModal" hidden>
     <form id="panel" autocomplete="off">
-        <button id="closeForm" type="button" aria-label="Закрыть">×</button>
+        <button id="closeForm" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
         <div id="panelHead">
-            <h2 id="panelTitle">записка</h2>
-            <div id="formBalance"><b id="balanceNum">0</b> очков духов</div>
+            <h2 id="panelTitle" data-str="form.title">записка</h2>
+            <div id="formBalance"><b id="balanceNum">0</b> <span data-str="form.balance">очков духов</span></div>
         </div>
 
-        <input id="name" maxlength="20" placeholder="имя"/>
-        <textarea id="note" maxlength="280" rows="5" placeholder="одна мысль, оставленная огню"></textarea>
+        <input id="name" maxlength="20" placeholder="имя" data-str-placeholder="form.name"/>
+        <textarea id="note" maxlength="280" rows="5" placeholder="одна мысль, оставленная огню" data-str-placeholder="form.note"></textarea>
 
         <div id="zones">
             <button type="button" data-zone="2">
-                <b>алтарь охотников</b>
-                <span>30 очков духов</span>
+                <b data-str="form.zones.hunters.name">алтарь охотников</b>
+                <span data-str="form.zones.hunters.price">30 очков духов</span>
             </button>
             <button type="button" data-zone="1">
-                <b>алтарь жрецов</b>
-                <span>120 очков духов</span>
+                <b data-str="form.zones.priests.name">алтарь жрецов</b>
+                <span data-str="form.zones.priests.price">120 очков духов</span>
             </button>
             <button type="button" data-zone="0">
-                <b>алтарь вождей</b>
-                <span>300 очков духов</span>
+                <b data-str="form.zones.chiefs.name">алтарь вождей</b>
+                <span data-str="form.zones.chiefs.price">300 очков духов</span>
             </button>
         </div>
 
         <div id="daysTop">
-            <span id="daysLabel">7 дней</span>
-            <b id="costLabel">0 очков духов</b>
+            <span id="daysLabel"></span>
+            <b id="costLabel"></b>
         </div>
         <input id="days" type="range" min="3" max="30" step="1" value="7"/>
 
         <div id="formActions">
-            <button id="dance" type="button">ударить в бубен</button>
-            <button id="send" type="submit">поставить свечу</button>
+            <button id="dance" type="button" data-str="form.dance">ударить в бубен</button>
+            <button id="send" type="submit" data-str="form.send">поставить свечу</button>
         </div>
     </form>
 </div>
 
 <div id="adminLock" hidden>
     <form id="adminLockCard" class="leather" autocomplete="off">
-        <button id="adminLockClose" type="button" aria-label="Закрыть">×</button>
-        <div class="admTitle">хранилище</div>
-        <label>пароль<input id="adminPass" type="password" autocomplete="current-password" placeholder="только для хозяина"/></label>
+        <button id="adminLockClose" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
+        <div class="admTitle" data-str="admin.lockTitle">хранилище</div>
+        <label><span data-str="admin.password">пароль</span><input id="adminPass" type="password" autocomplete="current-password" placeholder="только для хозяина" data-str-placeholder="admin.passwordHint"/></label>
         <div id="adminErr"></div>
-        <button id="adminOpen" type="submit">открыть</button>
+        <button id="adminOpen" type="submit" data-str="admin.open">открыть</button>
     </form>
 </div>
 
 <div id="adminPanel" hidden>
     <div id="adminCard" class="leather">
-        <button id="adminClose" type="button" aria-label="Закрыть">×</button>
-        <div class="admTitle">хранилище записей</div>
+        <button id="adminClose" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
+        <div class="admTitle" data-str="admin.panelTitle">хранилище записей</div>
         <div id="admTopRow">
             <div id="admStats"></div>
-            <button id="adminLogout" type="button">закрыть доступ</button>
+            <button id="adminLogout" type="button" data-str="admin.logout">закрыть доступ</button>
         </div>
         <div id="admList"></div>
     </div>
@@ -83,33 +83,35 @@
 
 <div id="game" hidden>
     <div id="gameCard">
-        <button id="gClose" type="button" aria-label="Закрыть">×</button>
         <div id="gameTop">
-            <div class="gStat"><span>очки духов</span><b id="gScore">0</b></div>
-            <div class="gStat"><span>серия</span><b id="gCombo">0</b></div>
-            <button id="gBank" type="button">забрать</button>
+            <div class="gName" data-str="game.title">зов духов</div>
+            <div class="gStat"><span data-str="game.score">очки духов</span><b id="gScore">0</b></div>
+            <div class="gStat"><span data-str="game.combo">серия</span><b id="gCombo">0</b></div>
+            <button id="gBank" type="button" data-str="game.bank">забрать</button>
         </div>
         <div id="gStage">
             <canvas id="shaman" width="880" height="540"></canvas>
-            <div id="gOverlay">
+            <div id="gOverlay" hidden>
                 <div class="gCard">
-                    <div id="gTitle">зов духов</div>
-                    <p id="gHint">руны вспыхивают вокруг шамана — успей ударить в бубен. забег бесконечный, очки забираются один раз.</p>
-                    <button id="gStart" type="button">начать</button>
+                    <div id="gTitle"></div>
+                    <p id="gHint"></p>
+                    <button id="gStart" type="button"></button>
+                    <button id="gLeave" type="button"></button>
                 </div>
             </div>
         </div>
         <div id="gameBottom">
-            <span id="gBest">лучшая серия · 0</span>
-            <span id="gBanked">принесено очков духов · 0</span>
+            <span id="gBest"></span>
+            <span id="gBanked"></span>
         </div>
     </div>
 </div>
 
-<script src="vendor/three.min.js?v=56"></script>
-<script src="js/gen.js?v=56"></script>
-<script src="js/audio.js?v=56"></script>
-<script src="js/game.js?v=56"></script>
-<script src="js/app.js?v=56"></script>
+<script src="vendor/three.min.js?v=58"></script>
+<script src="js/strings.js?v=58"></script>
+<script src="js/gen.js?v=58"></script>
+<script src="js/audio.js?v=58"></script>
+<script src="js/game.js?v=58"></script>
+<script src="js/app.js?v=58"></script>
 </body>
 </html>

@@ -1,0 +1,152 @@
+// все фразы сайта. правится только этот файл
+(function () {
+    const S = {
+        pageTitle: 'Алтарь',
+        common: {close: 'ЗАКРЫТЬ'},
+        sound: {
+            label: 'ЗВУК',
+            titleOn: 'ЗВУК ВКЛ',
+            titleOff: 'ЗВУК ВЫКЛ'
+        },
+        admin: {
+            label: 'Хранилище',
+            lockTitle: 'хранилище',
+            password: 'пароль',
+            passwordHint: 'только для хозяина',
+            open: 'открыть',
+            panelTitle: 'хранилище записей',
+            logout: 'закрыть доступ',
+            loading: 'загрузка…',
+            empty: 'записей нет',
+            loadFail: 'не удалось загрузить записи',
+            hiddenName: 'скрыто фильтром',
+            hiddenText: 'запись не показывается на алтаре',
+            active: 'горит · {left}',
+            archived: 'архив',
+            delete: 'удалить',
+            confirm: 'точно?',
+            deleting: 'удаляю…',
+            freeSpot: 'свободное место',
+            freedSpot: 'место освобождено',
+            spot: '{zone} · место #{n}',
+            meta: '{place} · {date} · {days} дн.',
+            unknownDate: 'дата неизвестна',
+            lessMinute: 'меньше минуты',
+            stats: 'всего {total} · горят {active} · архив {archive}',
+            statsHidden: ' · скрыто {hidden}',
+            errors: {
+                needPass: 'введи пароль',
+                noCrypto: 'браузер не умеет проверять пароль',
+                checking: 'проверяю…',
+                wrong: 'неверный пароль',
+                fail: 'не удалось проверить пароль'
+            },
+            flash: {
+                closed: 'доступ закрыт',
+                deleted: 'запись удалена',
+                deleteFail: 'не удалось удалить'
+            }
+        },
+        start: {
+            main: 'оставить записку',
+            spirits: 'очки духов:'
+        },
+        form: {
+            title: 'записка',
+            balance: 'очков духов',
+            name: 'имя',
+            note: 'текст записки',
+            zones: {
+                hunters: {name: 'алтарь охотников', price: '30 очков духов'},
+                priests: {name: 'алтарь жрецов', price: '120 очков духов'},
+                chiefs: {name: 'алтарь вождей', price: '300 очков духов'}
+            },
+            days: '{n} {word}',
+            cost: '{n} очков духов',
+            dance: 'ударить в бубен',
+            send: 'поставить свечу',
+            anonymous: 'аноним',
+            flash: {
+                needName: 'напиши имя',
+                needText: 'напиши записку',
+                banned: 'боги осуждают тебя за это',
+                insufficient: 'недостаточно очков духов',
+                zoneBusy: 'зона занята',
+                rejected: 'камень не принял записку',
+                lit: 'свечка занялась',
+                offline: 'нет связи с камнем'
+            }
+        },
+        tip: {
+            burn: 'сгорит через {value}',
+            zero: 'сгорит через 0 сек'
+        },
+        words: {
+            days: ['день', 'дня', 'дней'],
+            hours: ['час', 'часа', 'часов'],
+            minutes: ['минуту', 'минуты', 'минут'],
+            seconds: ['секунду', 'секунды', 'секунд'],
+            shortDays: 'дн.',
+            shortHours: 'ч.',
+            shortMinutes: 'мин.'
+        },
+        game: {
+            title: 'зов духов',
+            hintShort: 'руны вспыхивают на удар бубна — успей ударить',
+            score: 'очки духов',
+            combo: 'серия',
+            bank: 'забрать',
+            bankedTitle: 'забрано',
+            bankedHint: 'с бубном ушло {n} очков духов. лучшая серия · {best}.',
+            emptyTitle: 'пока пусто',
+            emptyHint: 'ни одна руна не поймана. ударь ещё раз.',
+            again: 'ещё забег',
+            leave: 'к алтарю',
+            best: 'лучшая серия · {n}',
+            banked: 'принесено очков духов · {n}'
+        }
+    };
+
+    S.format = function (tpl, vars) {
+        return String(tpl).replace(/\{(\w+)\}/g, function (m, k) {
+            return vars && vars[k] != null ? vars[k] : m;
+        });
+    };
+
+    S.plural = function (n, forms) {
+        const m = Math.abs(n) % 100, k = Math.abs(n) % 10;
+        if (m >= 11 && m <= 14) return forms[2];
+        if (k === 1) return forms[0];
+        if (k >= 2 && k <= 4) return forms[1];
+        return forms[2];
+    };
+
+    function pick(obj, path) {
+        return path.split('.').reduce(function (o, k) {
+            return o == null ? o : o[k];
+        }, obj);
+    }
+
+    function hydrate() {
+        document.querySelectorAll('[data-str]').forEach(function (el) {
+            const v = pick(S, el.getAttribute('data-str'));
+            if (typeof v === 'string') el.textContent = v;
+        });
+        document.querySelectorAll('[data-str-placeholder]').forEach(function (el) {
+            const v = pick(S, el.getAttribute('data-str-placeholder'));
+            if (typeof v === 'string') el.placeholder = v;
+        });
+        document.querySelectorAll('[data-str-aria]').forEach(function (el) {
+            const v = pick(S, el.getAttribute('data-str-aria'));
+            if (typeof v === 'string') el.setAttribute('aria-label', v);
+        });
+        document.querySelectorAll('[data-str-title]').forEach(function (el) {
+            const v = pick(S, el.getAttribute('data-str-title'));
+            if (typeof v === 'string') el.title = v;
+        });
+        document.title = S.pageTitle;
+    }
+
+    window.ALTAR_STRINGS = S;
+    hydrate();
+})();
