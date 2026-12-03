@@ -11,6 +11,8 @@
     const startBtn = document.getElementById('gStart');
     const bankBtn = document.getElementById('gBank');
     const closeBtn = document.getElementById('gClose');
+    const titleEl = document.getElementById('gTitle');
+    const hintEl = document.getElementById('gHint');
 
     const W = canvas.width, H = canvas.height;
     const CX = W / 2;
@@ -19,7 +21,8 @@
     const BEAT = 540;
     const DRUM_X = CX - 118, DRUM_Y = HIPS - 132, DRUM_R = 56;
     const RING_X = CX, RING_Y = HIPS - 92;
-    const HIT_R = 62;
+    const HIT_R = 76;
+    const MAX_RUNES = 7;
 
     // знаки рун: только ломаные линии
     const GLYPHS = [
@@ -43,7 +46,7 @@
     }
     let runes = [], bits = [], rings = [];
     let startedAt = 0, spawnAt = 0, lastTap = -9999;
-    let hitAt = -9999, bankAt = -9999;
+    let hitAt = -9999, missAt = -9999, bankAt = -9999, lastBank = 0;
     let raf = 0, lastFrame = 0, lastBeat = -1;
 
     function paintStats() {
@@ -54,18 +57,48 @@
         bankBtn.disabled = score <= 0;
     }
 
+    function showOverlay(kind, gained) {
+        startOverlay.hidden = false;
+        if (kind === 'banked') {
+            titleEl.textContent = 'забрано';
+            hintEl.textContent = '+' + gained + ' очков духов. лучшая серия · ' + best + '.';
+            startBtn.textContent = 'ещё';
+        } else if (kind === 'empty') {
+            titleEl.textContent = 'пока пусто';
+            hintEl.textContent = 'ни одна руна не поймана. попробуй ещё раз.';
+            startBtn.textContent = 'ещё';
+        } else {
+            titleEl.textContent = 'зов духов';
+            hintEl.textContent = 'руны вспыхивают вокруг шамана — успей ударить в бубен. забег бесконечный, очки забираются один раз.';
+            startBtn.textContent = 'начать';
+        }
+    }
+
+    function award(n) {
+        if (n <= 0) return 0;
+        banked += n;
+        lastBank = n;
+        if (A.addSpirits) A.addSpirits(n);
+        if (A.syncBalance) A.syncBalance();
+        if (A.audio) {
+            A.audio.drum(0.34, 1.05);
+            A.audio.rattle(0.06);
+        }
+        return n;
+    }
+
     function open() {
         overlay.hidden = false;
         mode = 'idle';
         score = 0;
         combo = 0;
         banked = 0;
+        lastBank = 0;
         runes = [];
         bits = [];
         rings = [];
-        hitAt = lastTap = -9999;
-        startOverlay.hidden = false;
-        startBtn.textContent = 'начать';
+        hitAt = missAt = lastTap = -9999;
+        showOverlay('start');
         if (A.audio) {
             A.audio.start();
             A.audio.gameMode(true);
@@ -78,12 +111,13 @@
     function startRun() {
         score = 0;
         combo = 0;
+        lastBank = 0;
         runes = [];
         bits = [];
         rings = [];
         startedAt = performance.now();
         spawnAt = startedAt + 420;
-        hitAt = -9999;
+        hitAt = missAt = -9999;
         mode = 'play';
         startOverlay.hidden = true;
         paintStats();
@@ -95,32 +129,29 @@
     }
 
     function bank() {
-        if (score > 0) {
-            banked += score;
-            if (A.addSpirits) A.addSpirits(score);
-            if (A.audio) { A.audio.drum(0.32, 1.05); A.audio.rattle(0.06); }
-            score = 0;
-        }
+        const gained = score;
+        score = 0;
         combo = 0;
         mode = 'idle';
         runes = [];
+        bits = [];
+        rings = [];
         bankAt = performance.now();
-        if (A.syncBalance) A.syncBalance();
-        startOverlay.hidden = false;
-        startBtn.textContent = 'ещё';
+        award(gained);
+        showOverlay(gained > 0 ? 'banked' : 'empty', gained);
         paintStats();
     }
 
     function close() {
-        if (score > 0) {
-            banked += score;
-            if (A.addSpirits) A.addSpirits(score);
-            if (A.syncBalance) A.syncBalance();
-            score = 0;
-        }
+        const gained = score;
+        score = 0;
+        combo = 0;
+        award(gained);
         overlay.hidden = true;
         mode = 'idle';
         runes = [];
+        bits = [];
+        rings = [];
         if (raf) {
             cancelAnimationFrame(raf);
             raf = 0;
@@ -134,48 +165,59 @@
     function difficulty(now) {
         const el = Math.max(0, (now - startedAt) / 1000);
         return {
-            gap: Math.max(440, 1040 - el * 12),
-            life: Math.max(1250, 2400 - el * 16)
+            gap: Math.max(430, 980 - el * 10),
+            life: Math.max(1380, 2500 - el * 14)
+        };
+    }
+
+    function spotClear(x, y) {
+        if (y > 150 && Math.abs(x - CX) < 150) return false;
+        for (let i = 0; i < runes.length; i++) {
+            const p = runePos(runes[i]);
+            if (Math.hypot(p.x - x, p.y - y) < 96) return false;
+        }
+        return true;
+    }
+
+    function pickRuneSpot() {
+        for (let i = 0; i < 30; i++) {
+            const ang = Math.random() * Math.PI * 2;
+            const rad = 160 + Math.random() * 78;
+            const x = RING_X + Math.cos(ang) * rad;
+            const y = RING_Y + Math.sin(ang) * rad * 0.62;
+            if (spotClear(x, y)) return {ang, rad};
+        }
+        return {
+            ang: -Math.PI / 2 + (Math.random() - 0.5) * 1.6,
+            rad: 170 + Math.random() * 60
         };
     }
 
     function spawn(now) {
+        if (runes.length >= MAX_RUNES) return;
         const d = difficulty(now);
-        let ang = Math.random() * Math.PI * 2;
-        let rad = 160 + Math.random() * 78;
-        for (let _t = 0; _t < 18; _t++) {
-            const _p = {x: RING_X + Math.cos(ang) * rad, y: RING_Y + Math.sin(ang) * rad * 0.62};
-            if (!(_p.y > 150 && Math.abs(_p.x - CX) < 150)) break;
-            ang = Math.random() * Math.PI * 2;
-            rad = 160 + Math.random() * 78;
-        }
-        if (Math.abs((RING_X + Math.cos(ang) * rad) - CX) < 150 && (RING_Y + Math.sin(ang) * rad * 0.62) > 150) {
-            ang = -Math.PI / 2 + (Math.random() - 0.5) * 1.6;
-            rad = 170 + Math.random() * 60;
-        }
+        const first = pickRuneSpot();
+        const big = Math.random() < 0.16;
         runes.push({
-            ang, rad,
+            ang: first.ang, rad: first.rad,
             born: now,
             life: d.life,
             glyph: (Math.random() * GLYPHS.length) | 0,
-            rot: (Math.random() - 0.5) * 0.4
+            rot: (Math.random() - 0.5) * 0.4,
+            big,
+            size: big ? 1.35 : 1
         });
-        if (Math.random() < 0.16 + Math.min(0.22, (now - startedAt) / 70000)) {
-            let ang2 = ang + 1.5 + Math.random() * 1.3;
-            let rad2 = 158 + Math.random() * 74;
-            for (let _t = 0; _t < 18; _t++) {
-                const _p = {x: RING_X + Math.cos(ang2) * rad2, y: RING_Y + Math.sin(ang2) * rad2 * 0.62};
-                if (!(_p.y > 150 && Math.abs(_p.x - CX) < 150)) break;
-                ang2 = Math.random() * Math.PI * 2;
-                rad2 = 158 + Math.random() * 74;
-            }
+        if (runes.length < MAX_RUNES && Math.random() < 0.16 + Math.min(0.22, (now - startedAt) / 70000)) {
+            const second = pickRuneSpot();
             runes.push({
-                ang: ang2,
-                rad: rad2,
+                ang: second.ang,
+                rad: second.rad,
                 born: now + 130,
                 life: d.life,
                 glyph: (Math.random() * GLYPHS.length) | 0,
-                rot: (Math.random() - 0.5) * 0.4
+                rot: (Math.random() - 0.5) * 0.4,
+                big: false,
+                size: 1
             });
         }
     }
@@ -193,7 +235,7 @@
         for (let i = 0; i < runes.length; i++) {
             const p = runePos(runes[i]);
             const d = Math.hypot(p.x - px, p.y - py);
-            if (d < HIT_R && d < bestD) {
+            if (d < HIT_R * runes[i].size && d < bestD) {
                 bestIdx = i;
                 bestD = d;
             }
@@ -213,13 +255,14 @@
             } catch (_) {
             }
         }
-        const gain = 1 + Math.min(2, Math.floor(combo / 8));
+        const gain = r.big ? 3 : 1 + Math.min(2, Math.floor(combo / 8));
         score += gain;
         hitAt = now;
         const p = runePos(r);
-        for (let i = 0; i < 16; i++) {
+        const sparks = r.big ? 26 : 16;
+        for (let i = 0; i < sparks; i++) {
             const a = Math.random() * Math.PI * 2;
-            const sp = 1 + Math.random() * 4;
+            const sp = 1 + Math.random() * (r.big ? 6 : 4);
             bits.push({
                 x: p.x, y: p.y,
                 vx: Math.cos(a) * sp,
@@ -229,10 +272,10 @@
                 color: i % 3 ? '#ffcf8a' : '#fff2d6'
             });
         }
-        rings.push({x: p.x, y: p.y, born: now, gain});
+        rings.push({x: p.x, y: p.y, born: now, gain, big: r.big});
         if (A.audio) {
-            A.audio.drum(0.24 + Math.min(0.1, combo * 0.005), 1.12 + Math.random() * 0.08);
-            if (combo % 6 === 0) A.audio.rattle(0.06);
+            A.audio.drum((r.big ? 0.3 : 0.24) + Math.min(0.1, combo * 0.005), 1.12 + Math.random() * 0.08);
+            if (r.big || combo % 6 === 0) A.audio.rattle(0.06);
         }
         paintStats();
     }
@@ -264,7 +307,11 @@
                     runes.splice(i, 1);
                     combo = 0;
                     lastTap = now;
-                    if (A.audio) A.audio.drum(0.1, 0.55);
+                    missAt = now;
+                    if (A.audio) {
+                        A.audio.drum(0.1, 0.55);
+                        A.audio.rattle(0.03);
+                    }
                     paintStats();
                 }
             }
@@ -280,6 +327,7 @@
         drawShaman(now);
         drawHits(now);
         drawBits(now);
+        drawMiss(now);
         drawBankFlash(now);
     }
 
@@ -324,11 +372,12 @@
             const appear = Math.min(1, Math.max(0, (now - r.born) / 150));
             const p = runePos(r);
             const pulse = 0.85 + 0.15 * Math.sin(now / 130);
+            const size = r.size || 1;
 
             g.save();
             g.translate(p.x, p.y);
             g.rotate(r.rot);
-            g.scale(0.55 + appear * 0.45, 0.55 + appear * 0.45);
+            g.scale((0.55 + appear * 0.45) * size, (0.55 + appear * 0.45) * size);
 
             const halo = g.createRadialGradient(0, 0, 6, 0, 0, 70);
             halo.addColorStop(0, 'rgba(255,190,110,' + (0.32 * left * appear).toFixed(3) + ')');
@@ -345,18 +394,28 @@
             g.arc(0, 0, 41, 0, 7);
             g.stroke();
 
+            if (r.big) {
+                g.strokeStyle = 'rgba(255,222,150,' + (0.45 * appear).toFixed(3) + ')';
+                g.lineWidth = 2;
+                g.setLineDash([5, 7]);
+                g.beginPath();
+                g.arc(0, 0, 53, 0, 7);
+                g.stroke();
+                g.setLineDash([]);
+            }
+
             g.strokeStyle = 'rgba(255,198,122,' + (0.9 * left).toFixed(3) + ')';
-            g.lineWidth = 5;
+            g.lineWidth = r.big ? 6 : 5;
             g.beginPath();
             g.arc(0, 0, 41, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * left);
             g.stroke();
 
-            g.strokeStyle = 'rgba(255,228,182,' + (0.96 * appear).toFixed(3) + ')';
-            g.lineWidth = 6.5;
+            g.strokeStyle = r.big ? 'rgba(255,244,206,' + (1 * appear).toFixed(3) + ')' : 'rgba(255,228,182,' + (0.96 * appear).toFixed(3) + ')';
+            g.lineWidth = r.big ? 8 : 6.5;
             g.lineCap = 'round';
             g.lineJoin = 'round';
-            g.shadowColor = 'rgba(255,170,80,.9)';
-            g.shadowBlur = 16 * pulse;
+            g.shadowColor = r.big ? 'rgba(255,220,140,1)' : 'rgba(255,170,80,.9)';
+            g.shadowBlur = (r.big ? 24 : 16) * pulse;
             g.beginPath();
             GLYPHS[r.glyph].forEach((pt, i) => {
                 const x = pt[0] * 44, y = pt[1] * 44;
@@ -616,18 +675,35 @@
                 continue;
             }
             g.strokeStyle = 'rgba(255,206,140,' + (0.6 * (1 - age)).toFixed(3) + ')';
-            g.lineWidth = 4 * (1 - age) + 0.5;
+            g.lineWidth = (r.big ? 6 : 4) * (1 - age) + 0.5;
             g.beginPath();
-            g.arc(r.x, r.y, 24 + age * 76, 0, 7);
+            g.arc(r.x, r.y, 24 + age * (r.big ? 96 : 76), 0, 7);
             g.stroke();
+            if (r.big) {
+                g.strokeStyle = 'rgba(255,238,190,' + (0.35 * (1 - age)).toFixed(3) + ')';
+                g.lineWidth = 2;
+                g.beginPath();
+                g.arc(r.x, r.y, 38 + age * 62, 0, 7);
+                g.stroke();
+            }
 
             g.globalAlpha = 1 - age;
             g.fillStyle = '#ffe6bc';
-            g.font = '600 21px Consolas, monospace';
+            g.font = (r.big ? '700 26px ' : '600 21px ') + '"PT Serif", Georgia, serif';
             g.textAlign = 'center';
             g.fillText('+' + r.gain, r.x, r.y - 22 - age * 34);
             g.globalAlpha = 1;
         }
+    }
+
+    function drawMiss(now) {
+        const age = (now - missAt) / 460;
+        if (age < 0 || age >= 1) return;
+        const grad = g.createRadialGradient(CX, H / 2, H * 0.2, CX, H / 2, H * 0.82);
+        grad.addColorStop(0, 'rgba(120,20,10,0)');
+        grad.addColorStop(1, 'rgba(170,36,18,' + (0.22 * (1 - age)).toFixed(3) + ')');
+        g.fillStyle = grad;
+        g.fillRect(0, 0, W, H);
     }
 
     function drawBits(now) {
@@ -672,10 +748,14 @@
         if (A.audio) A.audio.tick(0.05);
         startRun();
     });
-    bankBtn.addEventListener('click', () => { if (A.audio) A.audio.tick(0.05); });
-    closeBtn.addEventListener('click', () => { if (A.audio) A.audio.tick(0.05); });
-    bankBtn.addEventListener('click', bank);
-    closeBtn.addEventListener('click', close);
+    bankBtn.addEventListener('click', () => {
+        if (A.audio) A.audio.tick(0.05);
+        bank();
+    });
+    closeBtn.addEventListener('click', () => {
+        if (A.audio) A.audio.tick(0.05);
+        close();
+    });
 
     canvas.addEventListener('pointerdown', e => {
         e.preventDefault();

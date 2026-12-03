@@ -513,7 +513,9 @@
         const knoll = 1 - smoothstep(7.6, 23, d);
         const n = A.noise3(x * 0.08, 1.7, z * 0.08) * 0.58
             + A.noise3(x * 0.31, 4.2, z * 0.31) * 0.16;
-        return HILL_Y + knoll * 0.55 + n * (0.32 + 0.68 * smoothstep(8, 26, d));
+        const base = HILL_Y + knoll * 0.55 + n * (0.32 + 0.68 * smoothstep(8, 26, d));
+        // вокруг ярусов земля мягко проседает: камень стоит на склоне, а не тонет в нём
+        return base - 0.42 * (1 - smoothstep(10.5, 17, d));
     }
 
     const groundGeo = new THREE.PlaneGeometry(280, 280, 190, 190);
@@ -521,16 +523,16 @@
     (function roughGround() {
         const p = groundGeo.attributes.position;
         const col = new Float32Array(p.count * 3);
-        const moss = new THREE.Color(0x0c150d);
-        const earth = new THREE.Color(0x0b0906);
-        const stone = new THREE.Color(0x12100d);
+        const moss = new THREE.Color(0x1a2819);
+        const earth = new THREE.Color(0x15110a);
+        const stone = new THREE.Color(0x191610);
         for (let i = 0; i < p.count; i++) {
             const x = p.getX(i), z = p.getZ(i);
             const y = groundHeight(x, z);
             p.setY(i, y);
             const d = Math.hypot(x, z);
             const n = A.noise3(x * 0.12, 5.1, z * 0.12) * 0.5 + 0.5;
-            const c = moss.clone().lerp(earth, Math.min(1, d / 45));
+            const c = moss.clone().lerp(earth, Math.min(1, d / 62));
             if (n > 0.68) c.lerp(stone, (n - 0.68) * 1.8);
             const shade = 0.72 + 0.36 * (A.noise3(x * 0.7, 2.2, z * 0.7) * 0.5 + 0.5);
             col[i * 3] = c.r * shade;
@@ -618,7 +620,7 @@
 
     function edgeXZ(ang) {
         const x = Math.cos(ang) * 5.5, z = Math.sin(ang) * 5.5;
-        const k = 1 + rimShift(x, 1.39, z);
+        const k = 1 + rimShift(x, 0, z);
         return {x: x * k, z: z * k};
     }
 
@@ -729,81 +731,334 @@
 
     })();
 
+    // ---------- ярусы и кабели ----------
+    const TIERS = [
+        {r: 6.7, y: -1.30},
+        {r: 8.0, y: -1.50},
+        {r: 9.4, y: -1.70},
+        {r: 11.0, y: -1.90}
+    ];
+    const CABLE_ANGLES = Array.from({length: 7}, (_, i) => 0.18 + i * Math.PI * 2 / 7);
+    const cableSamples = [];
+
+    function nearCable(x, z, margin) {
+        const m2 = margin * margin;
+        for (let i = 0; i < cableSamples.length; i++) {
+            const p = cableSamples[i];
+            const dx = x - p.x, dz = z - p.z;
+            if (dx * dx + dz * dz < m2) return true;
+        }
+        return false;
+    }
+
+    const wirePulse = [];
+    const wireFlows = [];
+
+    (function cables() {
+        const rr = A.mulberry32(1945);
+        const plateMat = new THREE.MeshStandardMaterial({
+            color: 0x161a1c, roughness: 0.5, metalness: 0.75
+        });
+
+        function socket(angle, warm) {
+            const y = -1.16;
+            const rBody = bodyRadius(y);
+            const rim = 1 + rimShift(Math.cos(angle) * rBody, y, Math.sin(angle) * rBody);
+            const r = rBody * rim - 0.02;
+            const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
+            const g = new THREE.Group();
+            g.position.set(dir.x * r, y, dir.z * r);
+            g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+
+            const plate = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.4, 0.5, 0.2, 16, 1, true), plateMat);
+            plate.position.y = 0.05;
+            g.add(plate);
+
+            const lip = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 6, 22), plateMat);
+            lip.rotation.x = Math.PI / 2;
+            lip.position.y = 0.15;
+            g.add(lip);
+
+            const face = new THREE.Mesh(
+                new THREE.CircleGeometry(0.33, 18),
+                new THREE.MeshBasicMaterial({color: 0x030605})
+            );
+            face.rotation.x = -Math.PI / 2;
+            face.position.y = 0.13;
+            g.add(face);
+
+            const glowCol = warm ? 0xff8c3c : 0x5ff2de;
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: glowCol, transparent: true, opacity: 0.92, depthWrite: false,
+                blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
+            });
+            const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 26), ringMat);
+            ring.rotation.x = -Math.PI / 2;
+            ring.position.y = 0.135;
+            g.add(ring);
+
+            [-0.11, 0.11].forEach(px => {
+                const pin = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.055, 0.05, 0.055),
+                    new THREE.MeshBasicMaterial({color: glowCol, toneMapped: false})
+                );
+                pin.position.set(px, 0.145, 0);
+                g.add(pin);
+            });
+
+            const haloMat = new THREE.SpriteMaterial({
+                map: A.tex.glow, color: glowCol, transparent: true, opacity: 0.5,
+                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
+            });
+            const halo = new THREE.Sprite(haloMat);
+            halo.position.y = 0.2;
+            halo.scale.set(1.7, 1.7, 1);
+            g.add(halo);
+
+            const collar = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.13, 0.34, 12, 1, true), plateMat);
+            collar.position.y = 0.29;
+            g.add(collar);
+
+            wirePulse.push({mat: ringMat, base: 0.92, ph: rr() * 6.28, sp: 1.2});
+            wirePulse.push({mat: haloMat, base: 0.5, ph: rr() * 6.28, sp: 0.7});
+            altar.add(g);
+
+            return new THREE.Vector3(dir.x * (r + 0.34), y + ALTAR_LIFT, dir.z * (r + 0.34));
+        }
+
+        function cablePath(start, a0, reach) {
+            const pts = [start.clone()];
+            const at = (r, y) => new THREE.Vector3(Math.cos(a0) * r, y, Math.sin(a0) * r);
+            const add = (r, y) => {
+                const p = at(r, y);
+                const last = pts[pts.length - 1];
+                if (last.distanceToSquared(p) > 0.0004) pts.push(p);
+            };
+
+            // от розетки вниз по стене камня, без петель и заворотов
+            const wallR = Math.hypot(start.x, start.z);
+            add(wallR + 0.03, -1.21);
+            add(wallR + 0.18, -1.26);
+            add(TIERS[0].r - 0.30, TIERS[0].y + 0.07);
+
+            // кабель ложится на каждый ярус и переваливает через кромку
+            for (let k = 0; k < TIERS.length; k++) {
+                const tier = TIERS[k];
+                const y = tier.y + 0.07;
+                if (k > 0) add(tier.r - tier.r * 0.035, y);
+                add(tier.r + 0.06, y - 0.03);
+                if (k + 1 < TIERS.length) {
+                    // вниз по внешней кромке, не задевая наклонную стену
+                    add(tier.r + 0.30, TIERS[k + 1].y + 0.05);
+                } else {
+                    add(tier.r + 0.34, tier.y - 0.12 + 0.07);
+                    add(tier.r + 0.48, groundHeight(Math.cos(a0) * (tier.r + 0.48), Math.sin(a0) * (tier.r + 0.48)) + 0.15);
+                }
+            }
+
+            // дальше — спокойная линия по земле: лишь лёгкая волна, без пересечений
+            const startR = TIERS[TIERS.length - 1].r + 0.48;
+            const perpX = -Math.sin(a0), perpZ = Math.cos(a0);
+            const phase = rr() * 6.28;
+            const endX = Math.cos(a0) * reach, endZ = Math.sin(a0) * reach;
+            const y0 = groundHeight(Math.cos(a0) * startR, Math.sin(a0) * startR);
+            const y1 = groundHeight(endX, endZ);
+            const steps = Math.max(60, Math.round((reach - startR) / 0.9));
+            for (let i = 1; i <= steps; i++) {
+                const t = i / steps;
+                const rad = startR + Math.pow(t, 0.94) * (reach - startR);
+                const bend = Math.sin(t * 4.4 + phase) * 0.24 * t
+                    + Math.sin(t * 9.1 + phase * 0.7) * 0.07 * t;
+                const x = Math.cos(a0) * rad + perpX * bend;
+                const z = Math.sin(a0) * rad + perpZ * bend;
+                const y = y0 + (y1 - y0) * t + 0.22
+                    + Math.sin(t * 6.2 + phase) * 0.025 * t;
+                pts.push(new THREE.Vector3(x, y, z));
+            }
+            return pts;
+        }
+
+        function vein(points, radius, warm, strength) {
+            const curve = new THREE.CatmullRomCurve3(points, false, 'centripetal');
+            const seg = Math.max(80, points.length * 7);
+
+            scene.add(new THREE.Mesh(
+                new THREE.TubeGeometry(curve, seg, radius * 0.8, 6, false),
+                new THREE.MeshStandardMaterial({
+                    color: 0x080c0b, roughness: 0.82, metalness: 0.3,
+                    emissive: warm ? 0x2a1206 : 0x06201d, emissiveIntensity: 0.8
+                })
+            ));
+
+            // светящаяся жила снаружи тёмной оплётки — иначе её не видно
+            const coreMat = new THREE.MeshBasicMaterial({
+                color: warm ? 0xffd9a4 : 0xc8fff8, transparent: true, opacity: 0.62 * strength,
+                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
+            });
+            scene.add(new THREE.Mesh(
+                new THREE.TubeGeometry(curve, seg, radius * 1.06, 7, false), coreMat));
+
+            const glowMat = new THREE.MeshBasicMaterial({
+                color: warm ? 0xff7c2e : 0x46ead4, transparent: true, opacity: 0.34 * strength,
+                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
+            });
+            scene.add(new THREE.Mesh(
+                new THREE.TubeGeometry(curve, seg, radius * 1.55, 6, false), glowMat));
+
+            const haloMat = new THREE.MeshBasicMaterial({
+                color: warm ? 0xff9c4c : 0x88f8ea, transparent: true, opacity: 0.1 * strength,
+                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
+            });
+            scene.add(new THREE.Mesh(
+                new THREE.TubeGeometry(curve, Math.max(48, seg >> 1), radius * 3.4, 4, false), haloMat));
+
+            wirePulse.push({mat: coreMat, base: 0.62 * strength, ph: rr() * 6.28, sp: 1.4 + rr() * 0.6});
+            wirePulse.push({mat: glowMat, base: 0.34 * strength, ph: rr() * 6.28, sp: 0.7 + rr() * 0.5});
+            wirePulse.push({mat: haloMat, base: 0.1 * strength, ph: rr() * 6.28, sp: 0.5 + rr() * 0.4});
+
+            // редкие крепления: кабель выглядит уложенным, а не нарисованным
+            const clipGeo = new THREE.BoxGeometry(0.16, 0.05, 0.1);
+            const clipMat = new THREE.MeshStandardMaterial({
+                color: 0x101619, roughness: 0.5, metalness: 0.65
+            });
+            for (let i = 0; i < 5; i++) {
+                const t = 0.5 + i * 0.1;
+                const p = curve.getPoint(t);
+                const tan = curve.getTangent(t).normalize();
+                const clip = new THREE.Mesh(clipGeo, clipMat);
+                clip.position.copy(p);
+                clip.position.y += 0.015;
+                clip.lookAt(p.clone().add(tan));
+                clip.rotateY(Math.PI / 2);
+                scene.add(clip);
+            }
+
+            curve.getPoints(150).forEach(p => cableSamples.push({x: p.x, z: p.z}));
+            return curve;
+        }
+
+        function flow(curve, warm) {
+            const s = new THREE.Sprite(new THREE.SpriteMaterial({
+                map: A.tex.glow, color: warm ? 0xffe2b8 : 0xd8fffa,
+                transparent: true, opacity: 0.85, depthWrite: false,
+                blending: THREE.AdditiveBlending, toneMapped: false
+            }));
+            s.scale.set(0.36, 0.36, 1);
+            scene.add(s);
+            wireFlows.push({s, curve, t: rr(), speed: 0.035 + rr() * 0.07});
+        }
+
+        CABLE_ANGLES.forEach((a0, i) => {
+            const warm = i === 2 || i === 5;
+            const start = socket(a0, warm);
+            const reach = 58 + rr() * 54;
+            const curve = vein(cablePath(start, a0, reach), 0.042 + rr() * 0.012, warm, 0.95);
+            flow(curve, warm);
+            flow(curve, warm);
+            if (i % 2 === 0) flow(curve, warm);
+        });
+    })();
+
     // ---------- возвышенность: каменные ярусы вокруг алтаря ----------
     (function terraces() {
         const rr = A.mulberry32(7788);
-        const tierMats = [0x1c1915, 0x1a1714, 0x181512, 0x161310].map(c =>
-            new THREE.MeshStandardMaterial({color: c, roughness: 1, metalness: 0.02, flatShading: true})
-        );
-        const tiers = [
-            {r: 6.7, y: -1.30},
-            {r: 8.0, y: -1.50},
-            {r: 9.4, y: -1.70},
-            {r: 11.0, y: -1.90}
-        ];
-        tiers.forEach((t, k) => {
-            const geo = new THREE.CylinderGeometry(t.r, t.r + 0.38, 0.6, 72, 1);
+        const tones = [0x1c1915, 0x1a1714, 0x181512, 0x161310];
+        TIERS.forEach((t, k) => {
+            const geo = new THREE.CylinderGeometry(t.r, t.r + 0.38, 0.6, 72, 2);
             const p = geo.attributes.position;
+            const col = new Float32Array(p.count * 3);
+            const base = new THREE.Color(tones[k]);
             for (let i = 0; i < p.count; i++) {
-                const x = p.getX(i), z = p.getZ(i);
+                const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
                 const a = Math.atan2(z, x);
                 const n = A.noise3(Math.cos(a) * 2.1, k * 3.7, Math.sin(a) * 2.1);
                 const s = 1 + n * 0.075;
                 p.setX(i, x * s);
                 p.setZ(i, z * s);
+                if (y > 0.26) p.setY(i, y + A.noise3(x * 0.5, k * 2.2, z * 0.5) * 0.016);
+                const shade = 0.82 + (A.noise3(x * 0.6, y * 2.4 + k, z * 0.6) * 0.5 + 0.5) * 0.32;
+                const top = y > 0.26 ? 1.08 : 1;
+                col[i * 3] = base.r * shade * top;
+                col[i * 3 + 1] = base.g * shade * top;
+                col[i * 3 + 2] = base.b * shade * top;
             }
+            geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
             geo.computeVertexNormals();
-            const m = new THREE.Mesh(geo, tierMats[k]);
+            const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+                color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0.02, flatShading: true
+            }));
             m.position.y = t.y - 0.3;
             scene.add(m);
         });
 
-        // редкие крупные валуны с одной стороны — не кольцо и не осыпь
+        // редкие крупные валуны, разнесённые с кабельными трассами
         const stoneMat = new THREE.MeshStandardMaterial({
             color: 0x26211b, roughness: 1, metalness: 0.02, flatShading: true
         });
         const geo = new THREE.DodecahedronGeometry(1, 0);
-        for (let i = 0; i < 6; i++) {
-            const a = 2.35 + i * 0.24 + rr() * 0.12;
+        let placed = 0, tries = 0;
+        while (placed < 6 && tries++ < 80) {
+            const a = rr() * Math.PI * 2;
             const rad = 14 + rr() * 9;
             const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
             const s = 0.7 + rr() * 1.1;
+            if (nearCable(x, z, 1.5 + s * 1.1)) continue;
             const m = new THREE.Mesh(geo, stoneMat);
             m.scale.set(s * 1.25, s * 0.72, s);
             m.position.set(x, groundHeight(x, z) + s * 0.22, z);
             m.rotation.set((rr() - 0.5) * 0.4, rr() * 6.28, (rr() - 0.5) * 0.4);
             scene.add(m);
+            placed++;
         }
     })();
 
     // ---------- трава ----------
-    // порыв ветра считается в вершинном шейдере, поэтому 30 тысяч стеблей стоят одного draw call
+    // не отдельные иглы, а низкие пучки: несколько изогнутых стеблей на инстанс
     const grassWind = {value: 0};
 
-    function bladeGeometry() {
-        const segs = 4;
-        const pos = [], nor = [], idx = [];
-        for (let i = 0; i <= segs; i++) {
-            const t = i / segs;
-            const w = 0.072 * (1 - t * 0.82);
-            const bend = 0.17 * t * t;
-            pos.push(-w, t, bend, w, t, bend);
-            nor.push(0, 1, 0, 0, 1, 0);
-        }
-        for (let i = 0; i < segs; i++) {
-            const a = i * 2;
-            idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+    function tuftGeometry() {
+        const blades = 5, segs = 2;
+        const pos = [], nor = [], col = [], idx = [];
+        let v = 0;
+        for (let b = 0; b < blades; b++) {
+            const ang = b * 2.399 + 0.35;
+            const h = 0.54 + ((b * 37) % 11) / 11 * 0.26;
+            const lean = 0.22 + ((b * 53) % 9) / 9 * 0.24;
+            const w = 0.082 * (0.8 + ((b * 29) % 7) / 7 * 0.4);
+            const sx = Math.sin(ang), cz = Math.cos(ang);
+            const px = Math.cos(ang), pz = -Math.sin(ang);
+            for (let i = 0; i <= segs; i++) {
+                const t = i / segs;
+                const cx = sx * lean * t * t * h;
+                const czz = cz * lean * t * t * h;
+                const cy = t * h;
+                const half = w * (1 - t * 0.92) * 0.5;
+                pos.push(cx - px * half, cy, czz - pz * half);
+                pos.push(cx + px * half, cy, czz + pz * half);
+                nor.push(0, 1, 0, 0, 1, 0);
+                const shade = 0.58 + t * 0.42;
+                col.push(shade, shade, shade, shade, shade, shade);
+                if (i < segs) {
+                    const a = v + i * 2;
+                    idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3);
+                }
+            }
+            v += (segs + 1) * 2;
         }
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         geo.setIndex(idx);
         return geo;
     }
 
     function grassMaterial() {
-        const mat = new THREE.MeshLambertMaterial({
-            color: 0xffffff, side: THREE.DoubleSide
+        const mat = new THREE.MeshStandardMaterial({
+            color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
+            roughness: 1, metalness: 0, emissive: 0x121a0c, emissiveIntensity: 0.7
         });
         mat.onBeforeCompile = shader => {
             shader.uniforms.uTime = grassWind;
@@ -813,28 +1068,26 @@
                     'vec3 transformed = vec3(position);',
                     '#ifdef USE_INSTANCING',
                     '  vec3 ip = instanceMatrix[3].xyz;',
-                    '  float ph = ip.x * 0.31 + ip.z * 0.23;',
                     '  float wave = sin(uTime * 0.72 - ip.x * 0.085 - ip.z * 0.062);',
                     '  float wave2 = sin(uTime * 1.55 - ip.x * 0.14 + ip.z * 0.11);',
                     '  float bend = clamp(transformed.y, 0.0, 1.0);',
                     '  bend *= bend;',
                     '  float gust = 0.55 + 0.45 * wave;',
                     '  float sway = wave * 0.72 + wave2 * 0.26;',
-                    '  transformed.x += sway * bend * 0.42 * gust;',
-                    '  transformed.z += (wave * 0.48 + sin(uTime * 1.2 - ip.z * 0.1) * 0.32) * bend * 0.22 * gust;',
+                    '  transformed.x += sway * bend * 0.36 * gust;',
+                    '  transformed.z += (wave * 0.48 + sin(uTime * 1.2 - ip.z * 0.1) * 0.32) * bend * 0.19 * gust;',
                     '#endif'
                 ].join('\n')
             );
         };
-        mat.customProgramCacheKey = () => 'grass-wind';
+        mat.customProgramCacheKey = () => 'grass-tuft-wind';
         return mat;
     }
 
-    const grassGeo = bladeGeometry();
+    const grassGeo = tuftGeometry();
     const grassMat = grassMaterial();
-// grassDense переопределён ниже
 
-    function sowGrass(count, rMin, rMax, colors, sMin, sMax, seed) {
+    function sowGrass(count, rMin, rMax, sMin, sMax, seed) {
         const n = Math.round(count * grassDense);
         const rr = A.mulberry32(seed);
         const mesh = new THREE.InstancedMesh(grassGeo, grassMat, n);
@@ -844,17 +1097,17 @@
         const euler = new THREE.Euler(), col = new THREE.Color();
         for (let i = 0; i < n; i++) {
             const a = rr() * Math.PI * 2;
-            const r = rMin + Math.pow(rr(), 0.7) * (rMax - rMin);
+            const r = rMin + Math.pow(rr(), 0.86) * (rMax - rMin);
             const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            pos.set(x, groundHeight(x, z) - 0.06, z);
-            euler.set((rr() - 0.5) * 0.26, rr() * 6.283, (rr() - 0.5) * 0.26);
+            pos.set(x, groundHeight(x, z) - 0.035, z);
+            euler.set((rr() - 0.5) * 0.1, rr() * 6.283, (rr() - 0.5) * 0.1);
             q.setFromEuler(euler);
             const s = sMin + rr() * (sMax - sMin);
-            scl.set(s * (0.8 + rr() * 0.5), s, s * (0.8 + rr() * 0.5));
+            scl.set(s * (0.85 + rr() * 0.3), s * (0.9 + rr() * 0.25), s * (0.85 + rr() * 0.3));
             m.compose(pos, q, scl);
             mesh.setMatrixAt(i, m);
-            col.setHex(colors[(rr() * colors.length) | 0]);
-            col.multiplyScalar(0.88 + rr() * 0.24);
+            col.setHex(GRASS_TONES[(rr() * GRASS_TONES.length) | 0]);
+            col.multiplyScalar(0.86 + rr() * 0.26);
             mesh.setColorAt(i, col);
         }
         mesh.instanceMatrix.needsUpdate = true;
@@ -862,11 +1115,12 @@
         scene.add(mesh);
     }
 
-    const GRASS_TONES = [0x13281a, 0x122617, 0x152b1d, 0x112416, 0x142a1c, 0x102215];
-    const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.5 : 1;
-    sowGrass(26000, 11.2, 42, GRASS_TONES, 0.62, 0.98, 3210);
-    sowGrass(20000, 34, 78, GRASS_TONES, 0.68, 1.05, 8842);
-    sowGrass(12000, 66, 124, GRASS_TONES, 0.74, 1.16, 5519);
+    const GRASS_TONES = [0x3a4a2f, 0x455434, 0x505c38, 0x5b633b, 0x676a3e, 0x726d40, 0x7b7044];
+    const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.52 : 1;
+    sowGrass(40000, 12.4, 26, 0.6, 1.0, 3210);
+    sowGrass(22000, 24, 46, 0.44, 0.78, 8842);
+    sowGrass(10000, 44, 80, 0.36, 0.62, 5519);
+    sowGrass(4500, 78, 132, 0.3, 0.5, 7711);
 
     // ---------- выемки ----------
     const socketMeshes = [];
@@ -962,18 +1216,24 @@
         for (let i = 0; i < 86; i++) {
             const a = rr() * Math.PI * 2;
             const r = 34 + Math.pow(rr(), 0.7) * 44;
-            tree(Math.cos(a) * r, Math.sin(a) * r, 0.75 + rr() * 0.65, false);
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            if (nearCable(x, z, 1.35)) continue;
+            tree(x, z, 0.75 + rr() * 0.65, false);
         }
         for (let i = 0; i < 8; i++) {
             const a = rr() * Math.PI * 2;
             const r = 38 + rr() * 40;
-            tree(Math.cos(a) * r, Math.sin(a) * r, 0.7 + rr() * 0.5, true);
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            if (nearCable(x, z, 1.35)) continue;
+            tree(x, z, 0.7 + rr() * 0.5, true);
         }
         // средний план: редкие деревья, чтобы поляна не была голой до самого леса
         for (let i = 0; i < 58; i++) {
             const a = rr() * Math.PI * 2;
             const r = 42 + Math.pow(rr(), 0.8) * 46;
-            tree(Math.cos(a) * r, Math.sin(a) * r, 0.7 + rr() * 0.6, false);
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            if (nearCable(x, z, 1.35)) continue;
+            tree(x, z, 0.7 + rr() * 0.6, false);
         }
 
         // сплошная стена дальнего леса — горизонт не должен быть голым
@@ -992,7 +1252,8 @@
             p4.set(x, groundHeight(x, z) - 0.8, z);
             e4.set(0, rr() * 6.28, 0);
             q4.setFromEuler(e4);
-            s4.set(h * (0.2 + rr() * 0.16), h, h * (0.2 + rr() * 0.16));
+            const blocked = nearCable(x, z, 2.4);
+            s4.set(blocked ? 0 : h * (0.2 + rr() * 0.16), blocked ? 0 : h, blocked ? 0 : h * (0.2 + rr() * 0.16));
             m4.compose(p4, q4, s4);
             far.setMatrixAt(i, m4);
         }
@@ -1051,18 +1312,20 @@
         const geo = new THREE.DodecahedronGeometry(1, 0);
         for (let i = 0; i < 14; i++) {
             const a = (i / 14) * Math.PI * 2 + (rr() - 0.5) * 0.3;
-            const rad = 12.6 + rr() * 12;
+            const rad = 13.4 + rr() * 12;
             const h = 0.45 + rr() * 1.15;
             const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+            if (nearCable(x, z, 1.15 + h * 0.35)) continue;
             const m = new THREE.Mesh(geo, i % 3 ? stone : darkStone);
-            m.scale.set(0.5 + rr() * 0.9, h, 0.45 + rr() * 0.8);
+            m.scale.set(0.45 + rr() * 0.8, h, 0.42 + rr() * 0.7);
             m.position.set(x, groundHeight(x, z) + h * 0.42, z);
             m.rotation.set((rr() - 0.5) * 0.5, rr() * 6.28, (rr() - 0.5) * 0.5);
             scene.add(m);
         }
         for (let i = 0; i < 28; i++) {
-            const a = rr() * Math.PI * 2, rad = 12.4 + rr() * 20;
+            const a = rr() * Math.PI * 2, rad = 13.0 + rr() * 20;
             const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+            if (nearCable(x, z, 0.7)) continue;
             const m = new THREE.Mesh(geo, stone);
             const s = 0.12 + rr() * 0.42;
             m.scale.set(s, s * (0.28 + rr() * 0.35), s * (0.7 + rr() * 0.6));
@@ -1072,228 +1335,6 @@
         }
     })();
 
-    // живые жилы старой сети: из розеток в камне, по ярусам, далеко в лес
-    const wirePulse = [];
-    const wireFlows = [];
-
-    (function cables() {
-        const rr = A.mulberry32(1945);
-        const TIERS = [
-            {r: 6.7, y: -1.30},
-            {r: 8.0, y: -1.50},
-            {r: 9.4, y: -1.70},
-            {r: 11.0, y: -1.90}
-        ];
-
-        const plateMat = new THREE.MeshStandardMaterial({
-            color: 0x161a1c, roughness: 0.5, metalness: 0.75
-        });
-
-        function socket(angle, warm) {
-            const y = -1.16;
-            const rBody = bodyRadius(y);
-            const rim = 1 + rimShift(Math.cos(angle) * rBody, y, Math.sin(angle) * rBody);
-            const r = rBody * rim - 0.02;
-            const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
-            const g = new THREE.Group();
-            g.position.set(dir.x * r, y, dir.z * r);
-            g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-
-            const plate = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.4, 0.5, 0.2, 16, 1, true), plateMat);
-            plate.position.y = 0.05;
-            g.add(plate);
-
-            const lip = new THREE.Mesh(new THREE.TorusGeometry(0.4, 0.05, 6, 22), plateMat);
-            lip.rotation.x = Math.PI / 2;
-            lip.position.y = 0.15;
-            g.add(lip);
-
-            const face = new THREE.Mesh(
-                new THREE.CircleGeometry(0.33, 18),
-                new THREE.MeshBasicMaterial({color: 0x030605})
-            );
-            face.rotation.x = -Math.PI / 2;
-            face.position.y = 0.13;
-            g.add(face);
-
-            const glowCol = warm ? 0xff8c3c : 0x5ff2de;
-            const ringMat = new THREE.MeshBasicMaterial({
-                color: glowCol, transparent: true, opacity: 0.92, depthWrite: false,
-                blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
-            });
-            const ring = new THREE.Mesh(new THREE.RingGeometry(0.3, 0.38, 26), ringMat);
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.y = 0.135;
-            g.add(ring);
-
-            [-0.11, 0.11].forEach(px => {
-                const pin = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.055, 0.05, 0.055),
-                    new THREE.MeshBasicMaterial({color: glowCol, toneMapped: false})
-                );
-                pin.position.set(px, 0.145, 0);
-                g.add(pin);
-            });
-
-            const haloMat = new THREE.SpriteMaterial({
-                map: A.tex.glow, color: glowCol, transparent: true, opacity: 0.5,
-                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
-            });
-            const halo = new THREE.Sprite(haloMat);
-            halo.position.y = 0.2;
-            halo.scale.set(1.7, 1.7, 1);
-            g.add(halo);
-
-            const collar = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.1, 0.13, 0.34, 12, 1, true), plateMat);
-            collar.position.y = 0.29;
-            g.add(collar);
-
-            wirePulse.push({mat: ringMat, base: 0.92, ph: rr() * 6.28, sp: 1.2});
-            wirePulse.push({mat: haloMat, base: 0.5, ph: rr() * 6.28, sp: 0.7});
-            altar.add(g);
-
-            // кабель живёт в мировых координатах: алтарь поднят на ALTAR_LIFT
-            return new THREE.Vector3(dir.x * (r + 0.34), y + ALTAR_LIFT, dir.z * (r + 0.34));
-        }
-
-        // кабель спускается по камню, переваливает ярусы и стелется змейкой
-        function cablePath(start, a0, reach) {
-            const dirS = Math.sin(a0 * 3.1) >= 0 ? 1 : -1;
-            const drift = dirS * (0.16 + Math.abs(Math.sin(a0 * 7.3)) * 0.22);
-            const pts = [start.clone()];
-
-            for (let i = 1; i <= 5; i++) {
-                const t = i / 5;
-                const yl = -1.16 - t * 0.72;
-                const ang = a0 + drift * t * t;
-                const rb = bodyRadius(yl);
-                const k = 1 + rimShift(Math.cos(ang) * rb, yl, Math.sin(ang) * rb);
-                const rr = rb * k + 0.075;
-                pts.push(new THREE.Vector3(Math.cos(ang) * rr, yl + ALTAR_LIFT, Math.sin(ang) * rr));
-            }
-
-            let ang = a0 + drift;
-            let rad = Math.hypot(pts[pts.length - 1].x, pts[pts.length - 1].z);
-            const plinthTop = -1.91;
-            for (let i = 1; i <= 2; i++) {
-                const f = i / 2;
-                const r2 = rad + (6.55 - rad) * f;
-                pts.push(new THREE.Vector3(Math.cos(ang) * r2, plinthTop + 0.04, Math.sin(ang) * r2));
-            }
-            pts.push(new THREE.Vector3(Math.cos(ang) * 6.62, plinthTop - 0.12, Math.sin(ang) * 6.62));
-            rad = 6.52;
-
-            TIERS.forEach((tier, k) => {
-                const edge = tier.r - 0.2;
-                for (let i = 1; i <= 3; i++) {
-                    const f = i / 3;
-                    const a2 = ang + Math.sin(f * 2.6 + a0) * 0.05;
-                    const r2 = rad + (edge - rad) * f;
-                    pts.push(new THREE.Vector3(Math.cos(a2) * r2, tier.y + 0.05, Math.sin(a2) * r2));
-                }
-                const nextY = (k + 1 < TIERS.length) ? TIERS[k + 1].y : groundHeight(Math.cos(ang) * (tier.r + 0.5), Math.sin(ang) * (tier.r + 0.5));
-                pts.push(new THREE.Vector3(
-                    Math.cos(ang) * (tier.r - 0.02), tier.y - (tier.y - nextY) * 0.55,
-                    Math.sin(ang) * (tier.r - 0.02)));
-                rad = tier.r + 0.06;
-                ang += drift * 0.12;
-            });
-
-            const startRad = 11.9;
-            const waves = 2.4 + Math.abs(Math.sin(a0 * 5.7)) * 3.4;
-            const amp = 1.1 + Math.abs(Math.cos(a0 * 2.3)) * 1.5;
-            const ph = a0 * 4.1;
-            const steps = 30;
-            const baseAng = a0 + drift * 1.4;
-            for (let i = 1; i <= steps; i++) {
-                const t = i / steps;
-                const rad2 = startRad + Math.pow(t, 0.92) * reach;
-                const a2 = baseAng + Math.sin(t * Math.PI * 2 * waves + ph) * amp / rad2
-                    + Math.sin(t * Math.PI * 5.3 + ph * 0.7) * 0.35 / rad2;
-                const x = Math.cos(a2) * rad2, z = Math.sin(a2) * rad2;
-                pts.push(new THREE.Vector3(x, groundHeight(x, z) + 0.13, z));
-            }
-            return pts;
-        }
-
-        function vein(points, radius, warm, strength) {
-            const curve = new THREE.CatmullRomCurve3(points, false, 'catmullrom', 0.4);
-            const seg = Math.max(64, points.length * 6);
-
-            scene.add(new THREE.Mesh(
-                new THREE.TubeGeometry(curve, seg, radius * 1.6, 5, false),
-                new THREE.MeshStandardMaterial({color: 0x050908, roughness: 0.9, metalness: 0.25})
-            ));
-
-            const coreMat = new THREE.MeshBasicMaterial({
-                color: 0xf4fffc, transparent: true, opacity: 0.9 * strength,
-                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
-            });
-            scene.add(new THREE.Mesh(
-                new THREE.TubeGeometry(curve, seg, radius * 0.5, 3, false), coreMat));
-
-            const glowMat = new THREE.MeshBasicMaterial({
-                color: warm ? 0xff7c2e : 0x46ead4, transparent: true, opacity: 0.6 * strength,
-                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
-            });
-            scene.add(new THREE.Mesh(
-                new THREE.TubeGeometry(curve, seg, radius * 1.3, 4, false), glowMat));
-
-            const haloMat = new THREE.MeshBasicMaterial({
-                color: warm ? 0xff9c4c : 0x88f8ea, transparent: true, opacity: 0.22 * strength,
-                depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
-            });
-            scene.add(new THREE.Mesh(
-                new THREE.TubeGeometry(curve, Math.max(40, seg >> 1), radius * 3.8, 4, false), haloMat));
-
-            wirePulse.push({mat: coreMat, base: 0.9 * strength, ph: rr() * 6.28, sp: 1.4 + rr() * 0.6});
-            wirePulse.push({mat: glowMat, base: 0.6 * strength, ph: rr() * 6.28, sp: 0.7 + rr() * 0.5});
-            wirePulse.push({mat: haloMat, base: 0.22 * strength, ph: rr() * 6.28, sp: 0.5 + rr() * 0.4});
-            return curve;
-        }
-
-        function flow(curve, warm) {
-            const s = new THREE.Sprite(new THREE.SpriteMaterial({
-                map: A.tex.glow, color: warm ? 0xffe2b8 : 0xd8fffa,
-                transparent: true, opacity: 0.85, depthWrite: false,
-                blending: THREE.AdditiveBlending, toneMapped: false
-            }));
-            s.scale.set(0.5, 0.5, 1);
-            scene.add(s);
-            wireFlows.push({s, curve, t: rr(), speed: 0.05 + rr() * 0.09});
-        }
-
-        const N = 7;
-        for (let i = 0; i < N; i++) {
-            const a0 = (i / N) * Math.PI * 2 + 0.28 + (rr() - 0.5) * 0.16;
-            const warm = i === 2 || i === 5;
-            const start = socket(a0, warm);
-            const reach = 46 + rr() * 80;
-            const curve = vein(cablePath(start, a0, reach), 0.052 + rr() * 0.02, warm, 0.95);
-            flow(curve, warm);
-            flow(curve, warm);
-            if (i % 2 === 0) flow(curve, warm);
-
-            // ответвление — от самого кабеля, а не из воздуха
-            if (rr() < 0.78) {
-                const t0 = 0.62 + rr() * 0.2;
-                const p0 = curve.getPoint(t0);
-                const dirA = Math.atan2(p0.z, p0.x) + (rr() < 0.5 ? 1 : -1) * (0.3 + rr() * 0.35);
-                const br = [p0.clone()];
-                const len = 7 + rr() * 15;
-                for (let j = 1; j <= 6; j++) {
-                    const t = j / 6;
-                    const rad = Math.hypot(p0.x, p0.z) + t * len;
-                    const a = dirA + Math.sin(t * 2.6 + i) * 0.07 * t;
-                    const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-                    br.push(new THREE.Vector3(x, groundHeight(x, z) + 0.16, z));
-                }
-                flow(vein(br, 0.032 + rr() * 0.014, warm, 0.6), warm);
-            }
-        }
-    })();
 
     const mists = [];
     (function mist() {
@@ -1846,10 +1887,7 @@
         daysInput.style.setProperty('--fill',
             (((selectedDays - MIN_DAYS) / (MAX_DAYS - MIN_DAYS)) * 100).toFixed(1) + '%');
         daysLabel.textContent = selectedDays + ' ' + dayWord(selectedDays);
-        const cost = totalCost(), lack = cost - getSpirits();
-        costLabel.textContent = lack > 0
-            ? cost + ' очков духов · не хватает ' + lack
-            : cost + ' очков духов';
+        costLabel.textContent = totalCost() + ' очков духов';
     }
 
     function updatePlace() {
@@ -1888,8 +1926,6 @@
         if (usedSpots().has(i)) return;
         selectedSpot = i;
         updatePlace();
-        const need = totalCost() - getSpirits();
-        if (need > 0) flash('нужно ещё ' + need + ' очков духов — сыграй с бубном');
         if (A.audio) A.audio.tick(0.05);
     }
 
@@ -1926,7 +1962,7 @@
         const cost = dayCost(selectedDays) + zoneCost;
         const left = getSpirits() - cost;
         if (left < 0) {
-            flash('не хватает ' + (-left) + ' очков духов — сыграй с бубном');
+            flash('недостаточно очков духов');
             if (A.audio) A.audio.rattle(0.08);
             return;
         }
@@ -2355,4 +2391,3 @@
     });
     animate();
 })();
-
