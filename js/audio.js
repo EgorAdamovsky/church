@@ -8,7 +8,7 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3', gain: 0.24, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3', gain: 0.62, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';
@@ -101,6 +101,47 @@
     slap.connect(sg).connect(bus);
     slap.start(t); slap.stop(t + 0.16);
     noiseBurst(0.12, 420 * low, vol * 0.26);
+  }
+
+  // удар по руне: щелчок, шлепок по коже и низкий гул — он слышен поверх трека
+  function strike(level, big) {
+    if (!ctx || !enabled) return;
+    level = level == null ? 1 : level;
+    const t = ctx.currentTime;
+    const low = (big ? 0.84 : 1) * (1 + Math.random() * 0.04);
+    noiseBurst(0.03, 2600, 0.18 * level, 'highpass');
+
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(245 * low, t);
+    o.frequency.exponentialRampToValueAtTime(84 * low, t + 0.09);
+    env(g, 0.4 * level, 0.003, 0.16, t);
+    o.connect(g).connect(bus);
+    o.start(t); o.stop(t + 0.24);
+
+    const o2 = ctx.createOscillator(), g2 = ctx.createGain();
+    o2.type = 'sine';
+    o2.frequency.setValueAtTime(118 * low, t);
+    o2.frequency.exponentialRampToValueAtTime(46 * low, t + 0.4);
+    env(g2, 0.46 * level, 0.006, 0.5, t);
+    o2.connect(g2).connect(bus);
+    o2.start(t); o2.stop(t + 0.6);
+
+    if (big) rattle(0.09);
+  }
+
+  // промах и погасшая руна: глухой тычок без щелчка
+  function missHit() {
+    if (!ctx || !enabled) return;
+    const t = ctx.currentTime;
+    noiseBurst(0.07, 240, 0.1, 'lowpass');
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = 'sine';
+    o.frequency.setValueAtTime(88, t);
+    o.frequency.exponentialRampToValueAtTime(50, t + 0.14);
+    env(g, 0.16, 0.004, 0.16, t);
+    o.connect(g).connect(bus);
+    o.start(t); o.stop(t + 0.22);
   }
 
   // трещотка из нескольких сухих семян, а не белый шум одним куском
@@ -259,6 +300,28 @@
     }, 700);
   }
 
+  // трек игры стартует с первого удара заново: часы игры привязываются к нему,
+  // поэтому руны рождаются точно в бубен, а не «где-то рядом»
+  function startGameTrack() {
+    if (!ctx || !enabled) return;
+    const n = nodes.drums;
+    if (!n) {
+      ensureTrack('drums');
+      return;
+    }
+    try { n.src.stop(); } catch (e) {}
+    const src = ctx.createBufferSource();
+    src.buffer = n.buffer;
+    src.loop = true;
+    src.connect(n.gain);
+    src.start();
+    n.src = src;
+  }
+
+  function clock() {
+    return ctx ? ctx.currentTime : null;
+  }
+
   function start() {
     if (!enabled) return;
     if (!makeCtx()) return;
@@ -285,7 +348,8 @@
     start, toggle,
     get enabled() { return enabled; },
     get ready() { return started; },
-    drum, rattle, tick, flute, pulse,
+    drum, rattle, tick, flute, pulse, strike, missHit,
+    startGameTrack, clock,
     gameMode(on) {
       loopPaused = !!on;
       setTrack(on ? 'drums' : 'path');

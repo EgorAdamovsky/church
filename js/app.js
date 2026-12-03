@@ -791,167 +791,168 @@
 
     (function cables() {
         const rr = A.mulberry32(1945);
+        // сталь светлее камня, иначе розетка пропадает в тёмном граните
         const plateMat = new THREE.MeshStandardMaterial({
-            color: 0x3c4345, roughness: 0.44, metalness: 0.62
+            color: 0x59625f, roughness: 0.5, metalness: 0.55
         });
 
-        // ярус высоко над землёй — в локальных координатах алтаря, кабели живут в мировых
-        const topOf = k => TIERS[k].y + ALTAR_LIFT;
+        // ярусы добавлены в сцену в мировых координатах, а altar поднят на ALTAR_LIFT:
+        // высота верхней грани яруса — это ровно TIERS[k].y, без подъёма
+        const topOf = k => TIERS[k].y;
 
+        // розетка: стальная плита, прикрученная к камню, корпус с байонетом
+        // и сальник, из которого кабель уходит по плите к кромке
         function socket(angle, warm) {
-            const y = -0.62;
-            const rBody = bodyRadius(y);
-            const rim = 1 + rimShift(Math.cos(angle) * rBody, y, Math.sin(angle) * rBody);
-            const r = rBody * rim;
+            const y = TIERS[0].y + 0.002;
+            const rTop = 7.0 + Math.abs(Math.sin(angle * 3.7)) * 0.34;
             const dir = new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
 
-            // стенка камня наклонена: нормаль смотрит наружу и чуть вверх.
-            // по ней же считаем направление вниз по стене — сальник идёт ровно по камню
-            const eps = 0.05;
-            const slope = (bodyRadius(y + eps) - bodyRadius(y - eps)) / (2 * eps);
-            const normal = new THREE.Vector3(dir.x, -slope, dir.z).normalize();
-            const down = new THREE.Vector3(dir.x * -slope, -1, dir.z * -slope).normalize();
-
             const g = new THREE.Group();
-            // розетка утоплена в камень: наружу смотрит только кромка
-            g.position.set(dir.x * r, y, dir.z * r).addScaledVector(normal, -0.075);
-            g.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+            g.position.set(dir.x * rTop, y, dir.z * rTop);
+            g.rotation.y = Math.atan2(dir.x, dir.z);   // локальная +Z смотрит наружу
 
-            // розетка — металлическая шайба, врезанная в камень
-            const plate = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.5, 0.54, 0.1, 24), plateMat);
-            plate.position.y = 0.07;
+            // плита: чуть выступает над камнем, с фаской
+            // плита вытянута по радиусу: видно, куда смотрит розетка
+            const plate = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.1, 1.15), plateMat);
+            plate.position.y = 0.012;
             g.add(plate);
+            const pad = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.07, 1.0), plateMat);
+            pad.position.y = 0.088;
+            g.add(pad);
 
-            const lip = new THREE.Mesh(new THREE.TorusGeometry(0.48, 0.042, 8, 28), plateMat);
-            lip.rotation.x = Math.PI / 2;
-            lip.position.y = 0.115;
-            g.add(lip);
-
-            // тёмное лицо лежит ниже кромки — не торчит из камня
-            const face = new THREE.Mesh(
-                new THREE.CircleGeometry(0.29, 24),
-                new THREE.MeshBasicMaterial({color: 0x030605})
-            );
-            face.rotation.x = -Math.PI / 2;
-            face.position.y = 0.098;
-            g.add(face);
-
-            const glowCol = warm ? 0xff8c3c : 0x5ff2de;
-            const ringMat = new THREE.MeshBasicMaterial({
-                color: glowCol, transparent: true, opacity: 0.92, depthWrite: false,
-                blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
-            });
-            const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 28), ringMat);
-            ring.rotation.x = -Math.PI / 2;
-            ring.position.y = 0.102;
-            g.add(ring);
-
-            const core = new THREE.Mesh(new THREE.CircleGeometry(0.08, 16), ringMat.clone());
-            core.rotation.x = -Math.PI / 2;
-            core.position.y = 0.102;
-            g.add(core);
-
-            // четыре болта по краю — розетка выглядит врезанной в камень
-            for (let i = 0; i < 4; i++) {
-                const a = Math.PI / 4 + i * Math.PI / 2;
-                const bolt = new THREE.Mesh(
-                    new THREE.CylinderGeometry(0.032, 0.038, 0.04, 6), plateMat);
-                bolt.position.set(Math.cos(a) * 0.455, 0.118, Math.sin(a) * 0.455);
+            // четыре болта по углам — видно, что плита прикручена
+            [[-0.34, -0.47], [0.34, -0.47], [-0.34, 0.47], [0.34, 0.47]].forEach(function (p) {
+                const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.06, 6), plateMat);
+                bolt.position.set(p[0], 0.135, p[1]);
                 g.add(bolt);
+            });
+
+            // корпус разъёма и накатка
+            const body = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 0.26, 18), plateMat);
+            body.position.set(0, 0.2, -0.02);
+            g.add(body);
+            const knurl = new THREE.Mesh(new THREE.TorusGeometry(0.275, 0.025, 6, 22), plateMat);
+            knurl.rotation.x = Math.PI / 2;
+            knurl.position.set(0, 0.305, -0.02);
+            g.add(knurl);
+
+            // тёмное гнездо байонета
+            const mouth = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.2, 0.2, 0.05, 18),
+                new THREE.MeshBasicMaterial({color: 0x080b09}));
+            mouth.position.set(0, 0.325, -0.02);
+            g.add(mouth);
+
+            // три штыря в гнезде: это розетка, а не светящаяся точка
+            const pinMat = new THREE.MeshStandardMaterial({
+                color: warm ? 0xc09055 : 0x93a8a4, roughness: 0.38, metalness: 0.8
+            });
+            for (let i = 0; i < 3; i++) {
+                const a = (i / 3) * 6.2832 + 0.5;
+                const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.055, 5), pinMat);
+                pin.position.set(Math.cos(a) * 0.1, 0.338, -0.02 + Math.sin(a) * 0.1);
+                g.add(pin);
             }
 
-            // кабель выходит из нижнего сальника и идёт вниз по камню
-            const downLocal = down.clone().applyQuaternion(g.quaternion.clone().invert()).normalize();
-            const gland = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.105, 0.14, 0.26, 12), plateMat);
-            gland.position.copy(downLocal).multiplyScalar(0.34);
-            gland.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), downLocal);
+            // узкий ободок свечения по кромке гнезда, без заливки
+            const glowCol = warm ? 0xff8c3c : 0x5ff2de;
+            const ringMat = new THREE.MeshBasicMaterial({
+                color: glowCol, transparent: true, opacity: 0.5, depthWrite: false,
+                blending: THREE.AdditiveBlending, toneMapped: false, side: THREE.DoubleSide
+            });
+            const glowRing = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.228, 26), ringMat);
+            glowRing.rotation.x = -Math.PI / 2;
+            glowRing.position.set(0, 0.352, -0.02);
+            g.add(glowRing);
+
+            // сальник: кабель входит в корпус снаружи и ложится на плиту
+            const nut = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.09, 6), plateMat);
+            nut.position.set(0, 0.17, 0.21);
+            nut.rotation.x = Math.PI / 2;
+            g.add(nut);
+            const gland = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.1, 0.26, 10), plateMat);
+            gland.position.set(0, 0.17, 0.35);
+            gland.rotation.x = Math.PI / 2;
             g.add(gland);
 
-            const ferrule = new THREE.Mesh(
-                new THREE.CylinderGeometry(0.082, 0.10, 0.09, 10), plateMat);
-            ferrule.position.copy(downLocal).multiplyScalar(0.47);
-            ferrule.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), downLocal);
-            g.add(ferrule);
-
             const haloMat = new THREE.SpriteMaterial({
-                map: A.tex.glow, color: glowCol, transparent: true, opacity: 0.42,
+                map: A.tex.glow, color: glowCol, transparent: true, opacity: 0.14,
                 depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
             });
             const halo = new THREE.Sprite(haloMat);
-            halo.position.y = 0.2;
-            halo.scale.set(1.4, 1.4, 1);
+            halo.position.set(0, 0.36, -0.02);
+            halo.scale.set(0.85, 0.85, 1);
             g.add(halo);
 
-            wirePulse.push({mat: ringMat, base: 0.92, ph: rr() * 6.28, sp: 1.2});
-            wirePulse.push({mat: haloMat, base: 0.42, ph: rr() * 6.28, sp: 0.7});
-            altar.add(g);
+            wirePulse.push({mat: ringMat, base: 0.5, ph: rr() * 6.28, sp: 1.1});
+            wirePulse.push({mat: haloMat, base: 0.14, ph: rr() * 6.28, sp: 0.6});
+            // именно в сцену: в altar всё уехало бы на ALTAR_LIFT вверх
+            scene.add(g);
             g.updateWorldMatrix(true, false);
 
-            return {
-                start: g.localToWorld(downLocal.clone().multiplyScalar(0.4)),
-                normal: normal.clone(),
-                down: down.clone()
-            };
+            // кабель начинается внутри сальника и сразу ложится на камень
+            return {start: g.localToWorld(new THREE.Vector3(0, 0.17, 0.47))};
         }
 
-        function cablePath(start, normal, a0, wallDown, reach) {
+        function cablePath(start, a0, reach) {
             const outward = new THREE.Vector3(Math.cos(a0), 0, Math.sin(a0));
-            const pts = [start.clone().addScaledVector(normal, 0.07)];
-            const at = (r, y) => new THREE.Vector3(outward.x * r, y, outward.z * r);
+            const perp = new THREE.Vector3(-outward.z, 0, outward.x);
+            const phase = rr() * 6.28;
+            const pts = [start.clone()];
             const push = p => {
                 if (pts[pts.length - 1].distanceToSquared(p) > 1e-6) pts.push(p);
             };
-
-            // ровный выход из сальника вниз по стене, без излома
-            push(start.clone().addScaledVector(wallDown, 0.16)
-                .addScaledVector(outward, 0.07).addScaledVector(normal, 0.07));
+            // на плите кабель лежит, чуть виляя: он брошен, а не натянут по линейке
+            const at = (r, y, amp) => new THREE.Vector3(
+                outward.x * r + perp.x * Math.sin(r * 1.15 + phase) * amp,
+                y,
+                outward.z * r + perp.z * Math.sin(r * 1.15 + phase) * amp);
 
             const startR = Math.hypot(start.x, start.z);
-            const landR = TIERS[TIERS.length - 1].rOut + 0.55;
-            const CLEAR = 0.11;
+            const top = k => topOf(k) + 0.06;
 
-            // узлы: кабель лежит на каждом ярусе и мягко сползает на следующий
-            const knots = [[startR, start.y]];
-            TIERS.forEach((tier, k) => {
-                const top = topOf(k) + CLEAR;
-                knots.push([tier.rIn + 0.30, top + 0.05]);
-                knots.push([tier.rOut - 0.10, top]);
-                if (k + 1 < TIERS.length) {
-                    knots.push([tier.rOut + 0.9, topOf(k + 1) + CLEAR]);
-                }
-            });
-            const landY = groundHeight(outward.x * landR, outward.z * landR) + 0.1;
-            knots.push([landR - 0.9, Math.max(landY + 0.16, topOf(TIERS.length - 1) + CLEAR - 0.22)]);
-            knots.push([landR, landY]);
+            // узлы: кабель идёт по плите каждого яруса и переваливает через кромку.
+            // Ни одного узла в воздухе — он нигде не торчит из камня
+            const knots = [
+                [startR, start.y, 0.02],
+                // сразу за сальником кабель падает на плиту, а не висит на высоте гнезда
+                [startR + 0.16, top(0) + 0.08, 0.02],
+                [TIERS[0].rOut - 0.05, top(0), 0.05]
+            ];
+            for (let k = 1; k < TIERS.length; k++) {
+                knots.push([TIERS[k].rIn + 0.04, top(k), 0.05]);
+                knots.push([TIERS[k].rOut - 0.05, top(k), 0.05]);
+            }
+            const landR = TIERS[TIERS.length - 1].rOut + 0.12;
+            const landY = groundHeight(outward.x * landR, outward.z * landR) + 0.08;
+            knots.push([landR, landY, 0.06]);
 
-            // между узлами — косинус: широкие плавные дуги вместо ступенек и зигзагов
+            // между узлами — косинус: плавные дуги по камню вместо ступенек
             for (let k = 0; k + 1 < knots.length; k++) {
-                const r0 = knots[k][0], y0 = knots[k][1];
-                const r1 = knots[k + 1][0], y1 = knots[k + 1][1];
-                const steps = Math.max(3, Math.round((r1 - r0) / 0.06));
-                for (let i = 0; i < steps; i++) {
+                const r0 = knots[k][0], y0 = knots[k][1], w0 = knots[k][2];
+                const r1 = knots[k + 1][0], y1 = knots[k + 1][1], w1 = knots[k + 1][2];
+                const steps = Math.max(5, Math.round(Math.abs(r1 - r0) / 0.05));
+                for (let i = 0; i <= steps; i++) {
                     const t = i / steps;
                     const e = 0.5 - 0.5 * Math.cos(Math.PI * t);
-                    push(at(r0 + (r1 - r0) * t, y0 + (y1 - y0) * e));
+                    push(at(r0 + (r1 - r0) * t, y0 + (y1 - y0) * e, w0 + (w1 - w0) * t));
                 }
             }
-            push(at(knots[knots.length - 1][0], knots[knots.length - 1][1]));
 
-            const perpX = -outward.z, perpZ = outward.x;
-            const phase = rr() * 6.28;
-            const steps = Math.max(70, Math.round((reach - landR) / 0.8));
+            // по земле кабель вьётся: две волны разной длины дают живую змейку
+            const steps = Math.max(60, Math.round((reach - landR) / 0.55));
             for (let i = 1; i <= steps; i++) {
                 const t = i / steps;
-                const rad = landR + Math.pow(t, 0.92) * (reach - landR);
-                // широкая дуга в сторону: кабель вьётся, а не идёт по линейке
-                const bend = Math.sin(t * 2.7 + phase) * 2.6 * Math.sin(t * Math.PI)
-                    + Math.sin(t * 7.1 + phase * 0.7) * 0.5 * t;
-                const x = outward.x * rad + perpX * bend;
-                const z = outward.z * rad + perpZ * bend;
-                const y = groundHeight(x, z) + 0.1
-                    + Math.sin(t * 5.4 + phase) * 0.025 * t;
+                const rad = landR + Math.pow(t, 0.95) * (reach - landR);
+                const fade = Math.min(1, t * 4.5);
+                // несколько волн разной длины: кабель петляет по траве, а не летит по линейке
+                const bend = (Math.sin(t * 34 + phase) * 1.05
+                    + Math.sin(t * 83 + phase * 1.7) * 0.38
+                    + Math.sin(t * 19 + phase * 0.6) * 0.7) * fade;
+                const x = outward.x * rad + perp.x * bend;
+                const z = outward.z * rad + perp.z * bend;
+                const y = groundHeight(x, z) + 0.075
+                    + Math.sin(t * 9.1 + phase) * 0.012;
                 pts.push(new THREE.Vector3(x, y, z));
             }
             return pts;
@@ -1018,19 +1019,6 @@
             return curve;
         }
 
-        // седла на ярусах: кабель лежит на металле, а не висит в воздухе
-        function saddles(a0) {
-            TIERS.forEach(tier => {
-                const r = tier.rOut - 0.2;
-                const saddle = new THREE.Mesh(
-                    new THREE.BoxGeometry(0.26, 0.09, 0.18), plateMat);
-                saddle.position.set(Math.cos(a0) * r,
-                    tier.y + ALTAR_LIFT + 0.045, Math.sin(a0) * r);
-                saddle.rotation.y = -a0;
-                scene.add(saddle);
-            });
-        }
-
         function flow(curve, warm) {
             const s = new THREE.Sprite(new THREE.SpriteMaterial({
                 map: A.tex.glow, color: warm ? 0xffe2b8 : 0xd8fffa,
@@ -1045,10 +1033,9 @@
         CABLE_ANGLES.forEach((a0, i) => {
             const warm = i === 2 || i === 5;
             const sock = socket(a0, warm);
-            saddles(a0);
             const reach = 46 + rr() * 40;
             const curve = vein(
-                cablePath(sock.start, sock.normal, a0, sock.down, reach),
+                cablePath(sock.start, a0, reach),
                 0.06 + rr() * 0.016, warm, 1);
             flow(curve, warm);
             flow(curve, warm);
@@ -1101,43 +1088,7 @@
             scene.add(m);
         });
 
-        // редкие крупные валуны, разнесённые с кабельными трассами
-        const stoneMat = new THREE.MeshStandardMaterial({
-            color: 0x26211b, roughness: 1, metalness: 0.02, flatShading: true
-        });
-        const geo = new THREE.DodecahedronGeometry(1, 0);
-        let placed = 0, tries = 0;
-        while (placed < 7 && tries++ < 120) {
-            const a = rr() * Math.PI * 2;
-            const rad = 15 + rr() * 9.5;
-            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-            const s = 0.7 + rr() * 1.1;
-            if (nearCable(x, z, 1.6 + s * 1.2)) continue;
-            if (!rockFree(x, z, s * 1.3)) continue;
-            ROCK_SITES.push({x, z, r: s * 1.3});
-            const m = new THREE.Mesh(geo, stoneMat);
-            m.scale.set(s * 1.25, s * 0.72, s);
-            m.position.set(x, groundHeight(x, z) + s * 0.22, z);
-            m.rotation.set((rr() - 0.5) * 0.4, rr() * 6.28, (rr() - 0.5) * 0.4);
-            scene.add(m);
-            placed++;
-        }
-
-        // мелкие обломки у подножия ярусов прячут шов земли и камня
-        for (let i = 0; i < 18; i++) {
-            const a = rr() * Math.PI * 2;
-            const rad = 12.1 + rr() * 2.2;
-            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-            if (nearCable(x, z, 1.0)) continue;
-            const s = 0.16 + rr() * 0.42;
-            if (!rockFree(x, z, s * 1.1)) continue;
-            ROCK_SITES.push({x, z, r: s * 1.1});
-            const m = new THREE.Mesh(geo, stoneMat);
-            m.scale.set(s, s * (0.35 + rr() * 0.3), s * (0.7 + rr() * 0.5));
-            m.position.set(x, groundHeight(x, z) + s * 0.16, z);
-            m.rotation.set(rr() * 3, rr() * 6.28, rr() * 3);
-            scene.add(m);
-        }
+        // никаких отдельных камней и обломков вокруг алтаря: только камень, трава и лес
     })();
 
     // ---------- трава ----------
@@ -1211,16 +1162,49 @@
         return mat;
     }
 
+    // дальний пучок: четыре узких пера, сужающихся к острию. Широких
+    // скрещённых плоскостей нет — вдали это трава, а не прямоугольники
+    function farTuftGeometry() {
+        const pos = [], nor = [], col = [], idx = [];
+        let v = 0;
+        const blades = 4;
+        for (let i = 0; i < blades; i++) {
+            const a = i * 1.5708 + 0.3;
+            const dx = Math.cos(a), dz = Math.sin(a);
+            const px = -dz, pz = dx;
+            const h = 0.5 + (i % 2) * 0.18;
+            const lean = 0.08 + (i % 3) * 0.05;
+            const w0 = 0.075, w1 = 0.012;
+            // низ широкий, верх — остриё: сужение и убивает «прямоугольник»
+            pos.push(
+                -dx * w0, 0, -dz * w0,
+                dx * w0, 0, dz * w0,
+                dx * lean + px * w1, h, dz * lean + pz * w1,
+                dx * lean - px * w1, h, dz * lean - pz * w1);
+            for (let k = 0; k < 4; k++) nor.push(0, 1, 0);
+            col.push(0.48, 0.48, 0.48, 0.48, 0.48, 0.48, 1, 1, 1, 1, 1, 1);
+            idx.push(v, v + 1, v + 2, v, v + 2, v + 3);
+            v += 4;
+        }
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.setIndex(idx);
+        return geo;
+    }
+
     const grassGeo = tuftGeometry();
+    const farGrassGeo = farTuftGeometry();
     const grassMat = grassMaterial();
 
     const GRASS_TONES = [0x101a0c, 0x141f0e, 0x182411, 0x1c2813, 0x202a12, 0x232c17, 0x2a2b16];
     const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.45 : 1;
 
-    function sowGrass(count, rMin, rMax, seed, sMin, sMax) {
+    function sowGrass(count, rMin, rMax, seed, sMin, sMax, geo) {
         const n = Math.round(count * grassDense);
         const rr = A.mulberry32(seed);
-        const mesh = new THREE.InstancedMesh(grassGeo, grassMat, n);
+        const mesh = new THREE.InstancedMesh(geo || grassGeo, grassMat, n);
         mesh.frustumCulled = false;
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const pos = new THREE.Vector3(), scl = new THREE.Vector3();
@@ -1243,7 +1227,12 @@
             euler.set((rr() - 0.5) * 0.1, rr() * 6.283, (rr() - 0.5) * 0.1);
             q.setFromEuler(euler);
             const s = (sMin + rr() * (sMax - sMin)) * (0.82 + rr() * 0.36);
-            scl.set(s * (0.85 + rr() * 0.3), s * (0.9 + rr() * 0.25), s * (0.85 + rr() * 0.3));
+            if (geo === farGrassGeo) {
+                // дальний пучок — узкие перья: ни широких, ни плоских плит
+                scl.set(s * (0.85 + rr() * 0.25), s * (0.9 + rr() * 0.3), s * (0.85 + rr() * 0.25));
+            } else {
+                scl.set(s * (0.85 + rr() * 0.3), s * (0.9 + rr() * 0.25), s * (0.85 + rr() * 0.3));
+            }
             m.compose(pos, q, scl);
             mesh.setMatrixAt(i, m);
             col.setHex(GRASS_TONES[(rr() * GRASS_TONES.length) | 0]);
@@ -1256,9 +1245,12 @@
     }
 
     // три перекрывающихся полосы: густая короткая у камня, выше и шире к туману
-    sowGrass(46000, 11.15, 26, 3210, 0.66, 1.02);
-    sowGrass(30000, 23, 64, 4211, 1.0, 1.95);
-    sowGrass(14000, 58, 178, 5212, 1.85, 3.2);
+    // четыре перекрывающиеся полосы: густая у камня, всё выше и шире к туману.
+    // дальняя — дешёвыми скрещёнными пучками, чтобы поле доходило до самого леса
+    sowGrass(36000, 11.15, 26, 3210, 0.66, 1.02);
+    sowGrass(30000, 23, 56, 4211, 1.0, 1.7);
+    sowGrass(22000, 50, 82, 5212, 1.6, 2.4);
+    sowGrass(26000, 74, 134, 6313, 1.5, 2.6, farGrassGeo);
 
     // ---------- выемки ----------
     const socketMeshes = [];
@@ -1294,236 +1286,236 @@
     altar.add(markerGlow);
 
     // ---------- окружение ----------
-    // лес собран инстансами: стволы, иглы и кроны — по одному вызову на всю чащу
+    // лес — настоящие деревья, а не куча шаров: ствол, сучья и рваные ярусы лап.
+    // Всё сливается в один буфер вершин, поэтому сотни деревьев — один вызов отрисовки
     (function forest() {
         const rr = A.mulberry32(5150);
-        const trunkGeo = new THREE.CylinderGeometry(0.62, 1, 1, 6, 1);
-        trunkGeo.translate(0, 0.5, 0);
-        const spikeGeo = new THREE.ConeGeometry(1, 1, 5, 1, true);
-        spikeGeo.translate(0, 0.5, 0);
-        const blobGeo = new THREE.IcosahedronGeometry(1, 0);
+        const pos = [], col = [];
 
-        const trunkMat = new THREE.MeshStandardMaterial({color: 0x17110b, roughness: 1, flatShading: true});
-        const needleMat = new THREE.MeshStandardMaterial({color: 0x14261a, roughness: 1, flatShading: true});
-        const leafMat = new THREE.MeshStandardMaterial({color: 0xffffff, roughness: 1, flatShading: true});
-        const twigMat = new THREE.MeshStandardMaterial({color: 0x1a130c, roughness: 1, flatShading: true});
-
-        const trunks = [], needles = [], blobs = [], twigs = [];
-        const up = new THREE.Vector3(0, 1, 0);
-        const LEAF_TONES = [0x16281a, 0x1a2d1c, 0x132418, 0x203020, 0x1d2a16, 0x19291f];
-
-        function addTrunk(x, y, z, w, h, tilt) {
-            const q = new THREE.Quaternion();
-            if (tilt) q.setFromAxisAngle(new THREE.Vector3(0.4, 0, 1).normalize(), tilt);
-            trunks.push({p: new THREE.Vector3(x, y, z), q: q, s: new THREE.Vector3(w, h, w)});
+        function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c, s) {
+            pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+            const r = c.r * s, g = c.g * s, b = c.b * s;
+            col.push(r, g, b, r, g, b, r, g, b);
         }
 
-        function addNeedle(x, y, z, dir, len, thin) {
-            needles.push({
-                p: new THREE.Vector3(x, y, z),
-                q: new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize()),
-                s: new THREE.Vector3(len * thin, len, len * thin)
-            });
+        // базис, перпендикулярный оси: чтобы сук торчал куда надо
+        function basis(ax, ay, az) {
+            const l = Math.hypot(ax, ay, az) || 1;
+            const nx = ax / l, ny = ay / l, nz = az / l;
+            let hx = 0, hy = 0, hz = 1;
+            if (Math.abs(nz) > 0.9) { hx = 1; hz = 0; }
+            let px = hy * nz - hz * ny, py = hz * nx - hx * nz, pz = hx * ny - hy * nx;
+            const pl = Math.hypot(px, py, pz) || 1;
+            px /= pl; py /= pl; pz /= pl;
+            return [px, py, pz, ny * pz - nz * py, nz * px - nx * pz, nx * py - ny * px];
         }
 
-        function addTwig(x, y, z, dir, len, thin) {
-            twigs.push({
-                p: new THREE.Vector3(x, y, z),
-                q: new THREE.Quaternion().setFromUnitVectors(up, dir.clone().normalize()),
-                s: new THREE.Vector3(thin, len, thin)
-            });
+        // усечённый конус между двумя точками: ствол, сук
+        function taper(x0, y0, z0, x1, y1, z1, r0, r1, c, s, sides) {
+            sides = sides || 6;
+            const B = basis(x1 - x0, y1 - y0, z1 - z0);
+            for (let i = 0; i < sides; i++) {
+                const a0 = (i / sides) * 6.2832, a1 = ((i + 1) / sides) * 6.2832;
+                const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
+                const ax = B[0] * c0 + B[3] * s0, ay = B[1] * c0 + B[4] * s0, az = B[2] * c0 + B[5] * s0;
+                const bx = B[0] * c1 + B[3] * s1, by = B[1] * c1 + B[4] * s1, bz = B[2] * c1 + B[5] * s1;
+                tri(x0 + ax * r0, y0 + ay * r0, z0 + az * r0,
+                    x1 + ax * r1, y1 + ay * r1, z1 + az * r1,
+                    x1 + bx * r1, y1 + by * r1, z1 + bz * r1, c, s);
+                tri(x0 + ax * r0, y0 + ay * r0, z0 + az * r0,
+                    x1 + bx * r1, y1 + by * r1, z1 + bz * r1,
+                    x0 + bx * r0, y0 + by * r0, z0 + bz * r0, c, s);
+            }
         }
 
-        function addBlob(x, y, z, sx, sy, sz, tone) {
-            blobs.push({
-                p: new THREE.Vector3(x, y, z),
-                q: new THREE.Quaternion().setFromEuler(new THREE.Euler(rr() * 3, rr() * 6.28, rr() * 3)),
-                s: new THREE.Vector3(sx, sy, sz),
-                c: new THREE.Color(tone).multiplyScalar(0.84 + rr() * 0.32)
-            });
+        // ярус ели: рваный край со свисающими концами, а не гладкий конус
+        function skirt(cx, cy, cz, rad, drop, c, s, segs) {
+            segs = segs || 10;
+            const apex = cy + drop * 0.45;
+            const ring = [];
+            for (let i = 0; i < segs; i++) {
+                const a = (i / segs) * 6.2832 + rr() * 0.22;
+                const k = 0.7 + rr() * 0.55;
+                ring.push([Math.cos(a) * rad * k, cy - drop * (0.3 + rr()), Math.sin(a) * rad * k]);
+            }
+            for (let i = 0; i < segs; i++) {
+                const a = ring[i], b = ring[(i + 1) % segs];
+                tri(cx, apex, cz, cx + b[0], b[1], cz + b[2], cx + a[0], a[1], cz + a[2], c, s);
+            }
         }
 
-        // ель: ствол и ярусы жёстких веток-игл, а не стопка конусов
-        function conifer(x, z, scale) {
-            const base = groundHeight(x, z);
-            const h = (7.5 + rr() * 7) * scale;
-            addTrunk(x, base - 0.25, z, 0.23 * scale, h * 0.96, (rr() - 0.5) * 0.07);
-            const whorls = 10 + ((rr() * 4) | 0);
-            for (let l = 0; l < whorls; l++) {
-                const t = l / (whorls - 1);
-                const y = base + h * (0.13 + t * 0.79);
-                const rad = h * 0.34 * Math.pow(1 - t, 0.85) + 0.18;
-                const n = 5 + ((rr() * 2) | 0);
-                for (let b = 0; b < n; b++) {
-                    const a = (b / n) * Math.PI * 2 + l * 1.9 + rr() * 0.34;
-                    const len = rad * (0.7 + rr() * 0.55);
-                    const droop = -0.55 - t * 0.4 + (rr() - 0.5) * 0.22;
-                    addNeedle(
-                        x + Math.cos(a) * 0.12, y + (rr() - 0.5) * 0.34, z + Math.sin(a) * 0.12,
-                        new THREE.Vector3(Math.cos(a), droop, Math.sin(a)),
-                        len, 0.38 + rr() * 0.14
-                    );
+        // ком листвы: бугристая сфера, а не гранёный валун
+        function lump(cx, cy, cz, rx, ry, rz, c, s, seed, U, V) {
+            U = U || 7; V = V || 5;
+            const pts = [];
+            for (let v = 0; v <= V; v++) {
+                const th = (v / V) * Math.PI;
+                for (let u = 0; u < U; u++) {
+                    const ph = (u / U) * 6.2832;
+                    const nx = Math.sin(th) * Math.cos(ph), ny = Math.cos(th), nz = Math.sin(th) * Math.sin(ph);
+                    const k = 1 + A.noise3(nx * 1.8 + seed, ny * 1.8 + seed * 0.7, nz * 1.8 - seed) * 0.36;
+                    pts.push([cx + nx * rx * k, cy + ny * ry * k, cz + nz * rz * k]);
                 }
             }
-            addNeedle(x, base + h * 0.94, z, up, h * 0.26, 0.34);
-            addNeedle(x, base + h * 0.86, z, new THREE.Vector3(0.16, 0.98, -0.1), h * 0.2, 0.3);
+            for (let v = 0; v < V; v++) {
+                for (let u = 0; u < U; u++) {
+                    const i0 = v * U + u, i1 = v * U + (u + 1) % U;
+                    const i2 = (v + 1) * U + u, i3 = (v + 1) * U + (u + 1) % U;
+                    const p0 = pts[i0], p1 = pts[i1], p2 = pts[i2], p3 = pts[i3];
+                    tri(p0[0], p0[1], p0[2], p2[0], p2[1], p2[2], p1[0], p1[1], p1[2], c, s);
+                    tri(p1[0], p1[1], p1[2], p2[0], p2[1], p2[2], p3[0], p3[1], p3[2], c, s);
+                }
+            }
         }
 
-        // лиственное: настоящие ветки и плотная рваная крона
-        function broadleaf(x, z, scale) {
+        const NEEDLE = [0x1d3a22, 0x224026, 0x193420, 0x27452a, 0x1f3c24];
+        const LEAF = [0x2a4227, 0x314a2c, 0x243a22, 0x38502f, 0x2d4529];
+        const BARK = [0x2a1f16, 0x241a12, 0x2f2317];
+        const pick = (list, r) => new THREE.Color(list[(r() * list.length) | 0]);
+
+        // ель: ствол, ярусы лап с рваным краем, макушка
+        function conifer(x, z, scale, lite) {
             const base = groundHeight(x, z);
-            const h = (6 + rr() * 6) * scale;
-            addTrunk(x, base - 0.25, z, 0.31 * scale, h * 0.64, (rr() - 0.5) * 0.1);
-            const branches = 4 + ((rr() * 2) | 0);
-            for (let b = 0; b < branches; b++) {
-                const a = (b / branches) * 6.28 + rr() * 0.7;
-                addTwig(
-                    x, base + h * (0.34 + rr() * 0.22), z,
-                    new THREE.Vector3(Math.cos(a) * 0.8, 1, Math.sin(a) * 0.8),
-                    h * (0.26 + rr() * 0.22), 0.1 * scale
-                );
+            const r0 = A.mulberry32((((x * 7919) | 0) ^ ((z * 104729) | 0) ^ 0x9e37) >>> 0);
+            const h = (7.5 + r0() * 6.5) * scale;
+            const tone = pick(NEEDLE, r0);
+            const bark = pick(BARK, r0);
+            const tipX = x + (r0() - 0.5) * h * 0.08, tipZ = z + (r0() - 0.5) * h * 0.08;
+            taper(x, base - 0.3, z, tipX, base + h * 0.99, tipZ,
+                0.16 * scale, 0.04 * scale, bark, 0.9, 6);
+            const tiers = lite ? 5 : 8 + ((r0() * 3) | 0);
+            for (let l = 0; l < tiers; l++) {
+                const t = l / (tiers - 1);
+                const y = base + h * (0.15 + t * 0.78);
+                const rad = h * 0.33 * Math.pow(1 - t * 0.9, 0.85) + 0.3;
+                skirt(x + (r0() - 0.5) * 0.12, y, z + (r0() - 0.5) * 0.12, rad,
+                    h * (0.09 - t * 0.02) + 0.34, tone, 0.66 + t * 0.62, lite ? 7 : 10);
             }
-            const tone = LEAF_TONES[(rr() * LEAF_TONES.length) | 0];
-            const n = 14 + ((rr() * 8) | 0);
+            skirt(x, base + h * 0.9, z, h * 0.085, h * 0.11, tone, 1.25, lite ? 5 : 8);
+        }
+
+        // лиственное: ствол, сучья и крона из комьев
+        function broadleaf(x, z, scale, lite) {
+            const base = groundHeight(x, z);
+            const r0 = A.mulberry32((((x * 6151) | 0) ^ ((z * 7691) | 0) ^ 0x51ed) >>> 0);
+            const h = (6 + r0() * 5) * scale;
+            const tone = pick(LEAF, r0);
+            const bark = pick(BARK, r0);
+            const trunkH = h * (0.42 + r0() * 0.12);
+            const tw = 0.2 * scale;
+            const lean = (r0() - 0.5) * 0.5;
+            taper(x, base - 0.3, z, x + lean, base + trunkH + 0.5, z + lean * 0.6,
+                tw, tw * 0.42, bark, 0.95, 6);
+            const arms = lite ? 0 : 3 + ((r0() * 2) | 0);
+            for (let b = 0; b < arms; b++) {
+                const a = (b / arms) * 6.2832 + r0();
+                const len = h * (0.2 + r0() * 0.12);
+                const sx = x + lean * 0.6, sy = base + trunkH * (0.6 + r0() * 0.25), sz = z + lean * 0.36;
+                taper(sx, sy, sz,
+                    sx + Math.cos(a) * len * 0.85, sy + len * 0.8, sz + Math.sin(a) * len * 0.85,
+                    tw * 0.55, tw * 0.2, bark, 0.95, 5);
+            }
+            // крона из многих мелких комьев: крупные читались валунами
+            const n = lite ? 4 : 9 + ((r0() * 4) | 0);
+            const cy = base + trunkH + h * 0.26;
+            const cr = h * 0.3;
             for (let b = 0; b < n; b++) {
-                const a = rr() * 6.28;
-                const rad = h * (0.05 + Math.pow(rr(), 0.7) * 0.31);
-                const y = base + h * (0.47 + Math.pow(rr(), 0.85) * 0.46);
-                const sx = h * (0.09 + rr() * 0.1);
-                addBlob(
-                    x + Math.cos(a) * rad, y, z + Math.sin(a) * rad,
-                    sx, h * (0.06 + rr() * 0.09), sx * (0.78 + rr() * 0.44), tone
-                );
+                const a = r0() * 6.2832;
+                const rad = cr * Math.sqrt(r0()) * 0.95;
+                const size = cr * (0.32 + r0() * 0.22);
+                lump(x + lean + Math.cos(a) * rad, cy + (r0() - 0.4) * cr * 0.8, z + Math.sin(a) * rad,
+                    size, size * 0.82, size, tone, 0.8 + r0() * 0.45, b * 1.7,
+                    lite ? 5 : 8, lite ? 4 : 6);
             }
         }
 
         // сухостой: голый ствол с обломанными сучьями
         function snag(x, z, scale) {
             const base = groundHeight(x, z);
-            const h = (5.5 + rr() * 4.5) * scale;
-            addTrunk(x, base - 0.25, z, 0.2 * scale, h, (rr() - 0.5) * 0.22);
-            const n = 5 + ((rr() * 3) | 0);
+            const r0 = A.mulberry32((((x * 3571) | 0) ^ ((z * 2371) | 0) ^ 0x2b1f) >>> 0);
+            const h = (5 + r0() * 4) * scale;
+            const bark = pick(BARK, r0);
+            taper(x, base - 0.3, z, x + (r0() - 0.5) * 0.4, base + h, z + (r0() - 0.5) * 0.4,
+                0.19 * scale, 0.1 * scale, bark, 0.8, 6);
+            const n = 4 + ((r0() * 3) | 0);
             for (let b = 0; b < n; b++) {
-                const a = rr() * 6.28;
-                const y = base + h * (0.3 + rr() * 0.52);
-                const len = h * (0.16 + rr() * 0.24);
-                addTwig(x, y, z,
-                    new THREE.Vector3(Math.cos(a) * 0.9, 0.5 + rr() * 0.7, Math.sin(a) * 0.9),
-                    len, 0.05 * scale);
-                if (rr() < 0.55) {
-                    addTwig(x + Math.cos(a) * len * 0.45, y + len * 0.36, z + Math.sin(a) * len * 0.45,
-                        new THREE.Vector3(Math.cos(a + 1.3), 0.7, Math.sin(a + 1.3)),
-                        len * 0.5, 0.034 * scale);
-                }
+                const a = r0() * 6.2832;
+                const y = base + h * (0.32 + r0() * 0.5);
+                const len = h * (0.16 + r0() * 0.2);
+                taper(x, y, z,
+                    x + Math.cos(a) * len, y + len * (0.3 + r0() * 0.6), z + Math.sin(a) * len,
+                    0.06 * scale, 0.02 * scale, bark, 0.8, 4);
             }
         }
 
-        // лес начинается за орбитой камеры, чтобы ствол не вставал перед алтарём
-        const treeStart = startRadius() + 5;
-        const span = 122 - treeStart;
-        for (let i = 0; i < 74; i++) {
-            const a = rr() * Math.PI * 2;
-            const r = treeStart + Math.pow(rr(), 0.7) * span;
+        // ближний лес: плотная стена за поляной, чтобы поляна не смотрела в пустоту
+        for (let i = 0; i < 380; i++) {
+            const a = rr() * 6.2832;
+            const r = 62 + Math.pow(rr(), 0.72) * 60;
             const x = Math.cos(a) * r, z = Math.sin(a) * r;
             if (nearCable(x, z, 1.9)) continue;
-            conifer(x, z, 0.8 + rr() * 0.78);
+            if (A.noise3(x * 0.05, 4.4, z * 0.05) < -0.12) continue;   // поляны и прогалы
+            conifer(x, z, 0.8 + rr() * 0.9, false);
         }
-        for (let i = 0; i < 46; i++) {
-            const a = rr() * Math.PI * 2;
-            const r = treeStart + 3 + Math.pow(rr(), 0.76) * (span - 3);
+        for (let i = 0; i < 130; i++) {
+            const a = rr() * 6.2832;
+            const r = 64 + Math.pow(rr(), 0.75) * 58;
             const x = Math.cos(a) * r, z = Math.sin(a) * r;
             if (nearCable(x, z, 1.9)) continue;
-            broadleaf(x, z, 0.72 + rr() * 0.7);
+            if (A.noise3(x * 0.05, 7.1, z * 0.05) < -0.2) continue;
+            broadleaf(x, z, 0.78 + rr() * 0.7, false);
         }
         for (let i = 0; i < 12; i++) {
-            const a = rr() * Math.PI * 2;
-            const r = treeStart + 6 + rr() * (span - 6);
+            const a = rr() * 6.2832;
+            const r = 66 + rr() * 52;
             const x = Math.cos(a) * r, z = Math.sin(a) * r;
             if (nearCable(x, z, 1.9)) continue;
-            snag(x, z, 0.7 + rr() * 0.55);
+            snag(x, z, 0.75 + rr() * 0.5);
+        }
+        // редкие деревья на самой поляне: пустое кольцо вокруг алтаря выглядело мёртвым
+        for (let i = 0; i < 16; i++) {
+            const a = rr() * 6.2832;
+            const r = 38 + rr() * 22;
+            const x = Math.cos(a) * r, z = Math.sin(a) * r;
+            if (nearCable(x, z, 2.2)) continue;
+            if (i % 3 === 0) broadleaf(x, z, 0.7 + rr() * 0.5, false);
+            else conifer(x, z, 0.75 + rr() * 0.6, false);
         }
 
-        function build(geo, mat, list, colored) {
-            if (!list.length) return;
-            const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-            const m = new THREE.Matrix4();
-            list.forEach((it, i) => {
-                m.compose(it.p, it.q, it.s);
-                mesh.setMatrixAt(i, m);
-                if (colored && it.c) mesh.setColorAt(i, it.c);
-            });
-            mesh.instanceMatrix.needsUpdate = true;
-            if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-            mesh.frustumCulled = false;
-            scene.add(mesh);
-        }
-
-        build(trunkGeo, trunkMat, trunks);
-        build(spikeGeo, needleMat, needles);
-        build(blobGeo, leafMat, blobs, true);
-        build(trunkGeo, twigMat, twigs);
-
-        // стена дальнего леса: сплошная рваная кромка вместо ряда одинаковых конусов
-        function treeline(radius, hBase, hVar, color, seed) {
-            const rnd = A.mulberry32(seed);
-            const seg = 420;
-            const pos = [], idx = [], col = [];
-            const c = new THREE.Color(color);
-            for (let i = 0; i <= seg; i++) {
-                const a = (i / seg) * Math.PI * 2;
-                const k = 0.93 + rnd() * 0.14;
-                const x = Math.cos(a) * radius * k;
-                const z = Math.sin(a) * radius * k;
-                pos.push(x, -5, z);
-                pos.push(x, groundHeight(x, z) + hBase + rnd() * hVar, z);
-                const shade = 0.8 + rnd() * 0.34;
-                col.push(c.r * 0.62, c.g * 0.62, c.b * 0.62, c.r * shade, c.g * shade, c.b * shade);
+        // дальний лес: три гряды тех же деревьев, только проще по геометрии —
+        // на горизонте силуэты стволов, а не пирамидки
+        const rings = [
+            {r: 128, n: 300, h0: 10, h1: 20},
+            {r: 184, n: 260, h0: 12, h1: 22},
+            {r: 248, n: 220, h0: 13, h1: 24}
+        ];
+        rings.forEach(ring => {
+            for (let i = 0; i < ring.n; i++) {
+                const a = rr() * 6.2832;
+                const rad = ring.r * (0.88 + rr() * 0.26);
+                const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
+                const scale = (ring.h0 + rr() * (ring.h1 - ring.h0)) / 10;
+                if (rr() < 0.62) conifer(x, z, scale, true);
+                else broadleaf(x, z, scale * 1.05, true);
             }
-            for (let i = 0; i < seg; i++) {
-                const a = i * 2, b = a + 2, cc = a + 1, d = a + 3;
-                idx.push(a, b, cc, cc, b, d);
-            }
-            const geo = new THREE.BufferGeometry();
-            geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-            geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-            geo.setIndex(idx);
-            geo.computeVertexNormals();
-            scene.add(new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-                color: 0xffffff, vertexColors: true, roughness: 1, flatShading: true,
-                side: THREE.DoubleSide
-            })));
-        }
-        treeline(129, 9, 18, 0x0a1410, 771);
-        treeline(178, 15, 23, 0x0b1316, 913);
-        treeline(242, 22, 26, 0x0b1216, 155);
+        });
+
+        const geo = new THREE.BufferGeometry();
+        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.computeVertexNormals();
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+            vertexColors: true, roughness: 1, metalness: 0,
+            side: THREE.DoubleSide
+        }));
+        mesh.frustumCulled = false;
+        scene.add(mesh);
     })();
 
     // ---------- подлесок: кусты, папоротники, поваленные стволы ----------
     (function undergrowth() {
         const rr = A.mulberry32(9091);
-        const ico = new THREE.IcosahedronGeometry(1, 0);
-        const bushMat = new THREE.MeshStandardMaterial({
-            color: 0x101d13, roughness: 1, flatShading: true
-        });
-
-        for (let i = 0; i < 34; i++) {
-            const a = rr() * Math.PI * 2;
-            const r = 12.8 + Math.pow(rr(), 0.8) * 36;
-            const x = Math.cos(a) * r, z = Math.sin(a) * r;
-            if (nearCable(x, z, 1.5)) continue;
-            const g = new THREE.Group();
-            g.position.set(x, groundHeight(x, z), z);
-            const n = 3 + ((rr() * 3) | 0);
-            for (let b = 0; b < n; b++) {
-                const m = new THREE.Mesh(ico, bushMat);
-                const s = 0.3 + rr() * 0.65;
-                m.position.set((rr() - 0.5) * 1.3, s * 0.45 + rr() * 0.15, (rr() - 0.5) * 1.3);
-                m.scale.set(s * 1.3, s * 0.8, s * 1.1);
-                m.rotation.set(rr() * 3, rr() * 6.28, rr() * 3);
-                g.add(m);
-            }
-            scene.add(g);
-        }
+        // никаких зелёных глыб вместо кустов — только папоротник и старые стволы
 
         function fernGeo() {
             const pos = [], idx = [];
@@ -1604,56 +1596,29 @@
         for (let band = 0; band < 3; band++) {
             const mat = new THREE.MeshStandardMaterial({color: tones[band], roughness: 1, flatShading: true});
             const n = 16 - band * 2;
-            const r0 = 92 + band * 30;
+            // гряды уходят за лес: ближние хребты не вылезают сквозь стволы пилами
+            const r0 = 186 + band * 46;
             for (let i = 0; i < n; i++) {
                 const a = (i / n) * Math.PI * 2 + rr() * 0.36 + band * 0.2;
-                const r = r0 + rr() * 24;
+                const r = r0 + rr() * 26;
                 const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 1), mat);
-                m.position.set(Math.cos(a) * r, -8.5 - band * 2.5, Math.sin(a) * r);
-                m.scale.set(26 + rr() * 26, 7 + rr() * 5 - band, 24 + rr() * 22);
+                m.position.set(Math.cos(a) * r, -17 - band * 3, Math.sin(a) * r);
+                m.scale.set(44 + rr() * 40, 8 + rr() * 6, 40 + rr() * 34);
                 m.rotation.y = rr() * 6.28;
                 scene.add(m);
             }
         }
     })();
 
-    // останки древних построек: битый камень, а не стойки серверов
-    (function ruins() {
-        const rr = A.mulberry32(6271);
-        const stone = new THREE.MeshStandardMaterial({
-            color: 0x2a2620, roughness: 1, metalness: 0, flatShading: true
-        });
-        const darkStone = new THREE.MeshStandardMaterial({
-            color: 0x201d18, roughness: 1, flatShading: true
-        });
-        const geo = new THREE.DodecahedronGeometry(1, 0);
-        for (let i = 0; i < 14; i++) {
-            const a = (i / 14) * Math.PI * 2 + (rr() - 0.5) * 0.3;
-            const rad = 14.2 + rr() * 12;
-            const h = 0.45 + rr() * 1.15;
-            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-            if (nearCable(x, z, 1.3 + h * 0.4)) continue;
-            if (!rockFree(x, z, 0.9 + h * 0.5)) continue;
-            ROCK_SITES.push({x, z, r: 0.9 + h * 0.5});
-            const m = new THREE.Mesh(geo, i % 3 ? stone : darkStone);
-            m.scale.set(0.45 + rr() * 0.8, h, 0.42 + rr() * 0.7);
-            m.position.set(x, groundHeight(x, z) + h * 0.42, z);
-            m.rotation.set((rr() - 0.5) * 0.5, rr() * 6.28, (rr() - 0.5) * 0.5);
-            scene.add(m);
-        }
-        for (let i = 0; i < 28; i++) {
-            const a = rr() * Math.PI * 2, rad = 13.0 + rr() * 20;
-            const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-            if (nearCable(x, z, 0.8)) continue;
-            const s = 0.12 + rr() * 0.42;
-            if (!rockFree(x, z, s * 1.2)) continue;
-            ROCK_SITES.push({x, z, r: s * 1.2});
-            const m = new THREE.Mesh(geo, stone);
-            m.scale.set(s, s * (0.28 + rr() * 0.35), s * (0.7 + rr() * 0.6));
-            m.position.set(x, groundHeight(x, z) + s * 0.15, z);
-            m.rotation.set(rr() * 3, rr() * 6.28, rr() * 3);
-            scene.add(m);
-        }
+    // дальний пол за лесом: заметно ниже земли, иначе накрывает собою поле
+    (function farGround() {
+        const disc = new THREE.Mesh(
+            new THREE.CircleGeometry(700, 48),
+            new THREE.MeshStandardMaterial({color: 0x0b110d, roughness: 1, metalness: 0})
+        );
+        disc.rotation.x = -Math.PI / 2;
+        disc.position.y = -7;
+        scene.add(disc);
     })();
 
 

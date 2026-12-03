@@ -9,10 +9,10 @@
             titleOff: 'ЗВУК ВЫКЛ'
         },
         admin: {
-            label: 'Хранилище',
-            lockTitle: 'хранилище',
+            label: 'ТАЙНИК',
+            lockTitle: 'тайник',
             password: 'пароль',
-            passwordHint: 'только для хозяина',
+            passwordHint: 'только для вождя',
             open: 'открыть',
             panelTitle: 'хранилище записей',
             logout: 'закрыть доступ',
@@ -20,14 +20,14 @@
             empty: 'записей нет',
             loadFail: 'не удалось загрузить записи',
             hiddenName: 'скрыто фильтром',
-            hiddenText: 'запись не показывается на алтаре',
+            hiddenText: 'запись не показывается',
             active: 'горит · {left}',
             archived: 'архив',
             delete: 'удалить',
             confirm: 'точно?',
             deleting: 'удаляю…',
             freeSpot: 'свободное место',
-            freedSpot: 'место освобождено',
+            freedSpot: 'освобождено',
             spot: '{zone} · место #{n}',
             meta: '{place} · {date} · {days} дн.',
             unknownDate: 'дата неизвестна',
@@ -48,7 +48,7 @@
             }
         },
         start: {
-            main: 'оставить записку',
+            main: 'ПОСЛАНИЕ',
             spirits: 'очки духов:'
         },
         form: {

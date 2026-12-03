@@ -21,13 +21,13 @@
     const BEAT = 60000 / 84;       // тот же шаг, что у барабанного трека (84 удара)
     const MAX_RUNES = 7;
     const HIT_R = 64;
-    const DRUM_X = 632, DRUM_Y = GROUND - 62, DRUM_R = 44;
+    const DRUM_X = CX + 8, DRUM_Y = GROUND - 118, DRUM_R = 52;
 
     // семь мест вокруг шамана: ни одно кольцо не заходит ни на фигуру,
     // ни на бубен, ни на соседнюю руну
     const SLOTS = [
         {x: 120, y: 190}, {x: 120, y: 350},
-        {x: 262, y: 74}, {x: 440, y: 52}, {x: 618, y: 74},
+        {x: 262, y: 72}, {x: 440, y: 44}, {x: 618, y: 72},
         {x: 760, y: 190}, {x: 760, y: 350}
     ];
 
@@ -56,7 +56,15 @@
     let runes = [], shards = [], shocks = [], bursts = [], pops = [];
     let startedAt = 0, hitAt = -9999, missAt = -9999, bankAt = -9999, lastBank = 0;
     let shake = 0, comboAt = -9999, hintUntil = 0, lastHitSlot = -1;
-    let raf = 0, lastFrame = 0, lastBeat = -1;
+    let raf = 0, lastFrame = 0, lastBeat = -1, beatBase = 0;
+
+    // часы игры привязываются к старту барабанного трека: руна рождается
+    // ровно в удар, а не «примерно в такт»
+    function syncBeat() {
+        if (A.audio && A.audio.startGameTrack) A.audio.startGameTrack();
+        beatBase = performance.now();
+        lastBeat = -1;
+    }
 
     // ---------- постоянная сцена ----------
     const STARS = [];
@@ -151,6 +159,7 @@
             A.audio.start();
             A.audio.gameMode(true);
         }
+        syncBeat();
         paintStats();
         canvas.focus({preventScroll: true});
         if (!raf) raf = requestAnimationFrame(loop);
@@ -168,8 +177,10 @@
         paintStats();
         if (A.audio) {
             A.audio.start();
-            A.audio.drum(0.26, 1);
+            A.audio.gameMode(true);
+            A.audio.strike(0.7);
         }
+        syncBeat();
         if (!raf) raf = requestAnimationFrame(loop);
     }
 
@@ -249,7 +260,7 @@
         const now = performance.now();
         if (idx < 0) {
             shake = Math.min(shake, 2);
-            if (A.audio) A.audio.drum(0.08, 0.52);
+            if (A.audio) A.audio.missHit();
             return;
         }
         hitRune(idx, now);
@@ -293,9 +304,9 @@
             });
         }
         if (A.audio) {
-            A.audio.drum((r.big ? 0.36 : 0.28) + Math.min(0.1, combo * 0.004), 1.1 + Math.random() * 0.1);
-            if (r.big || combo % 6 === 0) A.audio.rattle(0.075);
-            if (r.big) A.audio.flute(293.7, 0.7, 0.045);
+            A.audio.strike((r.big ? 1.25 : 1) + Math.min(0.35, combo * 0.02), r.big);
+            if (combo % 6 === 0) A.audio.rattle(0.08);
+            if (r.big) A.audio.flute(293.7, 0.7, 0.05);
         }
         paintStats();
         hintUntil = 0;
@@ -319,7 +330,7 @@
         const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
         lastFrame = now;
 
-        const bi = Math.floor(now / BEAT);
+        const bi = Math.floor((now - beatBase) / BEAT);
         if (bi !== lastBeat) {
             lastBeat = bi;
             if (mode === 'play') {
@@ -341,10 +352,7 @@
                     runes.splice(i, 1);
                     combo = 0;
                     missAt = now;
-                    if (A.audio) {
-                        A.audio.drum(0.1, 0.5);
-                        A.audio.rattle(0.03);
-                    }
+                    if (A.audio) A.audio.missHit();
                     paintStats();
                 }
             }
@@ -357,7 +365,7 @@
     // ---------- сцена ----------
     function draw(now, dt) {
         g.clearRect(0, 0, W, H);
-        const bp = (now % BEAT) / BEAT;
+        const bp = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
         drawSky(now);
         drawRidge();
         drawTotem(72, 0.86, now);
@@ -649,12 +657,12 @@
     // ---------- шаман ----------
     function drawShaman(now, bp) {
         const bob = Math.sin(bp * Math.PI) * 4;
-        const sway = Math.sin(now / 1150) * 0.03;
         const step = Math.sin(now / (BEAT / 2));
-        const strike = Math.max(0, 1 - (now - hitAt) / 180);
-        const auto = bp < 0.18 ? 1 - bp / 0.18 : 0;
-        const hit = Math.max(strike, auto * 0.55);
-        const hipY = GROUND - 120 - bob * 0.35;
+        const lift = liftAt(now);
+        // на замахе он откидывается, на ударе подаётся вперёд к бубну
+        const sway = Math.sin(now / 1150) * 0.028 + (1 - lift) * 0.042;
+        const hit = Math.max(Math.max(0, 1 - (now - hitAt) / 300), beatHit(now) * 0.9);
+        const hipY = GROUND - 120 - bob * 0.35 + (1 - lift) * 2;
 
         // каменный круг, на котором он стоит, и тень от него
         g.save();
@@ -691,11 +699,17 @@
         g.translate(CX, hipY);
         g.rotate(sway);
         drawCloak(now, bp);
-        drawArms(hit, hipY);
         drawHead(now, bp, hit);
         g.restore();
 
+        // бубен перед телом, руки поверх бубна: предплечья не прячутся за кожей
         drawDrum(now, hit);
+        g.save();
+        g.translate(CX, hipY);
+        g.rotate(sway);
+        drawArms(now, hipY, lift);
+        g.restore();
+        drawPalms(now, hipY, lift, hit);
     }
 
     function drawLeg(side, phase, hipY) {
@@ -851,47 +865,158 @@
         g.restore();
     }
 
-    function drawArms(hit, hipY) {
-        const dy = (DRUM_Y - hipY);
-        const reach = 158 + hit * 22;
-        const handY = dy - 18 - hit * 6;
+    // ---------- руки ----------
+    // замах идёт на подъёме такта, удар — ровно в удар барабанного трека
+    function liftAt(now) {
+        const ph = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
+        let lift;
+        if (ph < 0.9) {
+            const t = Math.max(0, Math.min(1, (ph - 0.4) / 0.5));
+            lift = t * t * (3 - 2 * t);
+        } else {
+            const t = Math.min(1, (ph - 0.9) / 0.1);
+            lift = 1 - t * t;         // падение за 71 мс: рука бьёт, а не опускается
+        }
+        const since = now - hitAt;
+        if (since >= 0 && since < 240) lift *= 1 - Math.pow(1 - since / 240, 1.5);
+        return Math.max(0, Math.min(1, lift));
+    }
 
-        // правая рука бьёт в бубен
+    // короткий удар по коже от самого шамана, в такт
+    function beatHit(now) {
+        const ph = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
+        return ph < 0.2 ? 1 - ph / 0.2 : 0;
+    }
+
+    // две кости и локоть: рука гнётся, а не тянется прямой палкой через весь кадр
+    function armIK(sx, sy, tx, ty, L1, L2, side) {
+        let dx = tx - sx, dy = ty - sy;
+        let d = Math.hypot(dx, dy) || 0.001;
+        const maxD = (L1 + L2) * 0.995;
+        if (d > maxD) {
+            dx *= maxD / d;
+            dy *= maxD / d;
+            d = maxD;
+        }
+        const base = Math.atan2(dy, dx);
+        const cosA = (L1 * L1 + d * d - L2 * L2) / (2 * L1 * d);
+        const ang = Math.acos(Math.max(-1, Math.min(1, cosA)));
+        return {
+            ex: sx + Math.cos(base + side * ang) * L1,
+            ey: sy + Math.sin(base + side * ang) * L1,
+            tx: sx + dx,
+            ty: sy + dy
+        };
+    }
+
+    function limb(sx, sy, ex, ey, tx, ty, w) {
         g.lineCap = 'round';
-        g.strokeStyle = '#2b1a0c';
-        g.lineWidth = 26;
+        g.lineJoin = 'round';
+        // тёмный контур, потом загорелая кожа: рука видна и на плаще, и на бубне
+        g.strokeStyle = '#241509';
+        g.lineWidth = w;
         g.beginPath();
-        g.moveTo(46, -110);
-        g.quadraticCurveTo(110, -74, reach, handY);
+        g.moveTo(sx, sy);
+        g.lineTo(ex, ey);
+        g.lineTo(tx, ty);
         g.stroke();
-        g.strokeStyle = 'rgba(150,104,62,.6)';
-        g.lineWidth = 16;
+        g.strokeStyle = '#8a6541';
+        g.lineWidth = w * 0.68;
         g.beginPath();
-        g.moveTo(46, -106);
-        g.quadraticCurveTo(108, -70, reach, handY);
+        g.moveTo(sx + 1, sy + 6);
+        g.lineTo(ex, ey);
+        g.lineTo(tx, ty);
         g.stroke();
-        g.fillStyle = '#c9a173';
+        g.strokeStyle = 'rgba(198,152,106,.5)';
+        g.lineWidth = w * 0.2;
         g.beginPath();
-        g.ellipse(reach + 4, handY + 2, 13, 9, 0.5, 0, 7);
+        g.moveTo(sx + 3, sy + 8);
+        g.lineTo(ex + 1, ey + 2);
+        g.stroke();
+        g.fillStyle = '#8a6541';
+        g.beginPath();
+        g.arc(ex, ey, w * 0.34, 0, 7);
         g.fill();
+    }
 
-        // левая рука опущена и придерживает полу
-        g.strokeStyle = '#2b1a0c';
-        g.lineWidth = 24;
+    // правая ладонь над кожей, левая держит бубен за дальний край
+    function armTargets(hipY, lift) {
+        const skx = DRUM_X - CX, sky = DRUM_Y - hipY;
+        return {
+            rx: skx + 22 + lift * 16,
+            ry: sky - 10 - lift * 44,
+            lx: skx - 44,
+            ly: sky - 4
+        };
+    }
+
+    function drawArms(now, hipY, lift) {
+        const t = armTargets(hipY, lift);
+        const R = armIK(52, -104, t.rx, t.ry, 60, 54, -1);
+        limb(52, -104, R.ex, R.ey, R.tx, R.ty, 26);
+        const L = armIK(-52, -104, t.lx, t.ly, 62, 52, 1);
+        limb(-52, -104, L.ex, L.ey, L.tx, L.ty, 24);
+    }
+
+    // ладони рисуются поверх бубна: удар виден на коже, а не за ней
+    function drawPalms(now, hipY, lift, hit) {
+        const t = armTargets(hipY, lift);
+
+        // тень ладони на коже растёт с замахом: видно, что рука поднята над бубном
+        if (lift > 0.05) {
+            g.fillStyle = 'rgba(38,22,9,' + (0.3 * lift).toFixed(3) + ')';
+            g.beginPath();
+            g.ellipse(CX + t.rx + 7, hipY + t.ry + lift * 44 + 8,
+                11 + lift * 9, 7 + lift * 6, 0, 0, 7);
+            g.fill();
+        }
+
+        g.save();
+        g.translate(CX + t.rx, hipY + t.ry);
+        g.rotate(0.5 - lift * 0.55);
+        g.fillStyle = '#a87a4e';
+        g.strokeStyle = 'rgba(44,25,10,.9)';
+        g.lineWidth = 2;
         g.beginPath();
-        g.moveTo(-46, -110);
-        g.quadraticCurveTo(-84, -56, -78, 4);
-        g.stroke();
-        g.strokeStyle = 'rgba(150,104,62,.6)';
-        g.lineWidth = 15;
-        g.beginPath();
-        g.moveTo(-46, -106);
-        g.quadraticCurveTo(-80, -54, -76, 2);
-        g.stroke();
-        g.fillStyle = '#c9a173';
-        g.beginPath();
-        g.ellipse(-76, 12, 12, 15, 0.1, 0, 7);
+        g.ellipse(0, 0, 14 - hit * 2, 9 + hit * 2, 0, 0, 7);
         g.fill();
+        g.stroke();
+        g.strokeStyle = 'rgba(44,25,10,.45)';
+        g.lineWidth = 1.6;
+        for (let i = -1; i <= 1; i++) {
+            g.beginPath();
+            g.moveTo(i * 5, -6);
+            g.lineTo(i * 6, 5);
+            g.stroke();
+        }
+        if (hit > 0.2) {
+            g.fillStyle = 'rgba(255,240,210,' + (0.5 * hit).toFixed(3) + ')';
+            g.beginPath();
+            g.ellipse(0, 0, 16, 11, 0, 0, 7);
+            g.fill();
+        }
+        g.restore();
+
+        g.save();
+        g.translate(CX + t.lx, hipY + t.ly);
+        g.rotate(-0.2);
+        g.fillStyle = '#a87a4e';
+        g.strokeStyle = 'rgba(44,25,10,.9)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.ellipse(0, 0, 12, 9, 0, 0, 7);
+        g.fill();
+        g.stroke();
+        g.strokeStyle = '#a87a4e';
+        g.lineWidth = 5;
+        g.lineCap = 'round';
+        for (let i = 0; i < 3; i++) {
+            g.beginPath();
+            g.moveTo(-3 + i * 4, -5);
+            g.lineTo(1 + i * 4, 8);
+            g.stroke();
+        }
+        g.restore();
     }
 
     function drawHead(now, bp, hit) {
@@ -1008,18 +1133,7 @@
     }
 
     function drawDrum(now, hit) {
-        // подставка из трёх камней: бубен стоит, а не висит
-        g.fillStyle = '#191109';
-        [-32, 0, 32].forEach(function (dx, i) {
-            g.beginPath();
-            g.moveTo(DRUM_X + dx - 13, GROUND + 2);
-            g.lineTo(DRUM_X + dx + 13, GROUND + 2);
-            g.lineTo(DRUM_X + dx * 0.55 + 4, DRUM_Y + DRUM_R - 4);
-            g.lineTo(DRUM_X + dx * 0.55 - 4, DRUM_Y + DRUM_R - 4);
-            g.closePath();
-            g.fill();
-        });
-
+        // подставки нет: крупный бубен он держит сам, левой рукой за обод
         g.save();
         g.translate(DRUM_X, DRUM_Y);
         const s = 1 + hit * 0.05;
@@ -1050,12 +1164,12 @@
 
         // вмятина от руки
         if (hit > 0.04) {
-            const dent = g.createRadialGradient(14, 10, 2, 14, 10, 26 + hit * 10);
+            const dent = g.createRadialGradient(22, -10, 2, 22, -10, 26 + hit * 10);
             dent.addColorStop(0, 'rgba(120,80,40,' + (0.5 * hit).toFixed(3) + ')');
             dent.addColorStop(1, 'rgba(120,80,40,0)');
             g.fillStyle = dent;
             g.beginPath();
-            g.arc(14, 10, 26 + hit * 10, 0, 7);
+            g.arc(22, -10, 26 + hit * 10, 0, 7);
             g.fill();
         }
 
