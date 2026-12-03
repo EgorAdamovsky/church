@@ -107,7 +107,7 @@
 
     // ---------- сцена ----------
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x080a12, 0.0056);
+    scene.fog = new THREE.FogExp2(0x0a0f16, 0.006);;
 
     const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 900);
     const startRadius = () => (Math.min(innerWidth, innerHeight) < 760 ? 44 : 30);
@@ -126,9 +126,9 @@
         const geo = new THREE.SphereGeometry(320, 40, 28);
         const p = geo.attributes.position;
         const col = new Float32Array(p.count * 3);
-        const top = new THREE.Color(0x04060c);
-        const mid = new THREE.Color(0x0a1020);
-        const low = new THREE.Color(0x1d1a1c);
+        const top = new THREE.Color(0x03050b);
+        const mid = new THREE.Color(0x080d18);
+        const low = new THREE.Color(0x101519);
         for (let i = 0; i < p.count; i++) {
             const y = p.getY(i) / 320;
             const c = y > 0.25 ? top.clone().lerp(mid, 1 - Math.min(1, (y - 0.25) / 0.6))
@@ -490,20 +490,51 @@
     moonSprite.scale.set(34, 34, 1);
     scene.add(moonSprite);
 
-    scene.add(new THREE.AmbientLight(0x2c3444, 0.42));
-    scene.add(new THREE.HemisphereLight(0x3a4c6a, 0x1f1710, 0.34));
-    const moonLight = new THREE.DirectionalLight(0x9db2d6, 0.52);
+    scene.add(new THREE.AmbientLight(0x28313c, 0.44));
+    scene.add(new THREE.HemisphereLight(0x33404e, 0x14161a, 0.36));
+    const moonLight = new THREE.DirectionalLight(0xa7b4c2, 0.55);
     moonLight.position.set(-30, 44, -62);
     scene.add(moonLight);
 
     // холодный заполняющий свет лепит грани камня, а не только верх
-    const fillLight = new THREE.DirectionalLight(0x6f86a8, 0.26);
+    const fillLight = new THREE.DirectionalLight(0x64707e, 0.28);
     fillLight.position.set(34, 18, 46);
     scene.add(fillLight);
 
-    const fireLight = new THREE.PointLight(0xff8a3c, 0.62, 28);
-    fireLight.position.set(0, 2.2 + ALTAR_LIFT, 0);
+    // огонь свечей — единственный тёплый источник в холодном мире,
+    // поэтому он светит сильно и далеко: пятно на алтаре, ступенях и траве
+    const fireLight = new THREE.PointLight(0xff8a3c, 1.55, 15, 1.6);
+    fireLight.position.set(0, 2.35 + ALTAR_LIFT, 0);
     scene.add(fireLight);
+
+    // дальний отсвет: с края поляны алтарь виден тёплой точкой
+    const beaconLight = new THREE.PointLight(0xff7c2e, 0.3, 54, 1);
+    beaconLight.position.set(0, 3.2 + ALTAR_LIFT, 0);
+    scene.add(beaconLight);
+
+    // ореол у пламени. depthTest выключен: плоскость спрайта иначе режется
+    // о столешницу и оставляет полосу поперёк алтаря
+    const beaconGlow = new THREE.Sprite(new THREE.SpriteMaterial({
+        map: A.tex.glow, color: 0xffb268, transparent: true, opacity: 0.26,
+        depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+        fog: false, toneMapped: false
+    }));
+    beaconGlow.position.set(0, 1.45 + ALTAR_LIFT, 0);
+    beaconGlow.scale.set(8.5, 8.5, 1);
+    beaconGlow.renderOrder = 4;
+    scene.add(beaconGlow);
+
+    // тёплая лужа на столешнице: ровное пятно света, без плоскостей в воздухе
+    const beaconPool = new THREE.Mesh(
+        new THREE.CircleGeometry(4.4, 44),
+        new THREE.MeshBasicMaterial({
+            map: A.tex.glow, color: 0xff9646, transparent: true, opacity: 0.2,
+            depthWrite: false, blending: THREE.AdditiveBlending, fog: false
+        })
+    );
+    beaconPool.rotation.x = -Math.PI / 2;
+    beaconPool.position.set(0, ALTAR_LIFT + 0.035, 0);
+    scene.add(beaconPool);
 
     // ---------- земля ----------
     function smoothstep(a, b, x) {
@@ -531,9 +562,9 @@
     (function roughGround() {
         const p = groundGeo.attributes.position;
         const col = new Float32Array(p.count * 3);
-        const moss = new THREE.Color(0x131c11);
-        const earth = new THREE.Color(0x100d09);
-        const stone = new THREE.Color(0x161310);
+        const moss = new THREE.Color(0x14181a);
+        const earth = new THREE.Color(0x111211);
+        const stone = new THREE.Color(0x1a1d1e);
         for (let i = 0; i < p.count; i++) {
             const x = p.getX(i), z = p.getZ(i);
             const y = groundHeight(x, z);
@@ -564,10 +595,10 @@
     }
 
     const rockMat = new THREE.MeshStandardMaterial({
-        color: 0x2b251e, roughness: 0.98, metalness: 0.02, flatShading: true
+        color: 0x2a2c2e, roughness: 0.98, metalness: 0.02, flatShading: true
     });
     const capMat = new THREE.MeshStandardMaterial({
-        color: 0x312b24, roughness: 0.96, metalness: 0.02,
+        color: 0x2f3134, roughness: 0.96, metalness: 0.02,
         vertexColors: true
     });
 
@@ -647,7 +678,7 @@
         }
         geo.computeVertexNormals();
         const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            color: 0x2a251e, roughness: 1, metalness: 0.02, flatShading: true
+            color: 0x282a2c, roughness: 1, metalness: 0.02, flatShading: true
         }));
         m.position.y = -2.22;
         altar.add(m);
@@ -876,7 +907,7 @@
             g.add(gland);
 
             const haloMat = new THREE.SpriteMaterial({
-                map: A.tex.glow, color: glowCol, transparent: true, opacity: 0.14,
+                map: A.tex.glow, color: glowCol, transparent: true, opacity: 0.24,
                 depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false
             });
             const halo = new THREE.Sprite(haloMat);
@@ -1046,7 +1077,7 @@
     // ---------- возвышенность: каменные ярусы вокруг алтаря ----------
     (function terraces() {
         const rr = A.mulberry32(7788);
-        const tones = [0x1c1915, 0x1a1714, 0x181512, 0x161310];
+        const tones = [0x1b1d1e, 0x191b1c, 0x171919, 0x151717];
         TIERS.forEach((t, k) => {
             // кольцевой профиль: верх, внешняя стена, низ, внутренняя стена
             const profile = [
@@ -1198,7 +1229,7 @@
     const farGrassGeo = farTuftGeometry();
     const grassMat = grassMaterial();
 
-    const GRASS_TONES = [0x101a0c, 0x141f0e, 0x182411, 0x1c2813, 0x202a12, 0x232c17, 0x2a2b16];
+    const GRASS_TONES = [0x131917, 0x161d1a, 0x19211d, 0x1d2520, 0x212923, 0x252c26, 0x283028];
     const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.45 : 1;
 
     function sowGrass(count, rMin, rMax, seed, sMin, sMax, geo) {
@@ -1370,9 +1401,9 @@
             }
         }
 
-        const NEEDLE = [0x1d3a22, 0x224026, 0x193420, 0x27452a, 0x1f3c24];
-        const LEAF = [0x20351f, 0x263c24, 0x1a2c1a, 0x2c4229, 0x223624];
-        const BARK = [0x2a1f16, 0x241a12, 0x2f2317];
+        const NEEDLE = [0x1c2a25, 0x20302a, 0x18241f, 0x26352c, 0x1e2c26];
+        const LEAF = [0x1f2a22, 0x253026, 0x1a241e, 0x2a3529, 0x222c24];
+        const BARK = [0x241e1a, 0x1e1815, 0x2a231c];
         const pick = (list, r) => new THREE.Color(list[(r() * list.length) | 0]);
 
         // ель: ствол, ярусы лап с рваным краем, макушка
@@ -1562,7 +1593,7 @@
         const fern = new THREE.InstancedMesh(
             fernGeo(),
             new THREE.MeshStandardMaterial({
-                color: 0x1a2a18, roughness: 1, side: THREE.DoubleSide, flatShading: true
+                color: 0x1a221d, roughness: 1, side: THREE.DoubleSide, flatShading: true
             }),
             Math.round(2200 * grassDense)
         );
@@ -1585,7 +1616,7 @@
         scene.add(fern);
 
         const logMat = new THREE.MeshStandardMaterial({
-            color: 0x20160f, roughness: 1, flatShading: true
+            color: 0x1f1c1a, roughness: 1, flatShading: true
         });
         for (let i = 0; i < 7; i++) {
             const a = rr() * Math.PI * 2;
@@ -1608,9 +1639,9 @@
         const rr = A.mulberry32(4477);
         const pos = [], col = [];
 
-        const ROCK = [0x4b524c, 0x424944, 0x555c54, 0x474e49, 0x3c433f];
-        const MOSS = [0x24301f, 0x2a3623, 0x1e2a1c];
-        const BARK = [0x2a1f16, 0x241a12, 0x2f2317];
+        const ROCK = [0x4d5257, 0x454a50, 0x585e64, 0x4a4f55, 0x3f444a];
+        const MOSS = [0x232a20, 0x283026, 0x1d241d];
+        const BARK = [0x241e1a, 0x1e1815, 0x2a231c];
 
         function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c) {
             pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
@@ -1774,8 +1805,8 @@
         }
 
         const bands = [
-            {r: 168, n: 210, h0: 15, h1: 23, c: 0x0e1518},
-            {r: 214, n: 190, h0: 17, h1: 27, c: 0x0c1216},
+            {r: 168, n: 210, h0: 15, h1: 23, c: 0x0d1318},
+            {r: 214, n: 190, h0: 17, h1: 27, c: 0x0b1015},
             {r: 268, n: 160, h0: 19, h1: 31, c: 0x0a0f14}
         ];
         bands.forEach(band => {
@@ -1976,7 +2007,7 @@
         });
         candles.forEach(c => {
             if (!c.light && n < MAX_LIGHT) {
-                const l = new THREE.PointLight(0xffb060, 0.55, 3.2);
+                const l = new THREE.PointLight(0xffb060, 0.8, 6);
                 l.position.y = 1;
                 c.group.add(l);
                 c.light = l;
@@ -2000,7 +2031,7 @@
             if (c.light) {
                 const top = c.H * p * (1 - 0.17 * (1 - p));
                 c.light.position.y = top + 0.15;
-                c.light.intensity = (0.20 + 0.42 * p) * fl;
+                c.light.intensity = (0.34 + 0.66 * p) * fl;
             }
         });
         dead.forEach(removeCandle);
@@ -2869,7 +2900,11 @@
             f.s.material.opacity = 0.18 + 0.34 * (0.5 + 0.5 * Math.sin(t * 2.2 + f.t * 9));
         });
 
-        fireLight.intensity = 0.28 + Math.sin(t * 6.2) * 0.04 + Math.sin(t * 11.7) * 0.025;
+        const glowFlick = Math.sin(t * 6.2) * 0.09 + Math.sin(t * 11.7) * 0.05 + Math.sin(t * 19.3) * 0.03;
+        fireLight.intensity = 1.5 + glowFlick * 0.9;
+        beaconLight.intensity = 0.22 + Math.sin(t * 2.3) * 0.028;
+        beaconGlow.material.opacity = 0.24 + glowFlick * 0.22 + Math.sin(t * 3.7) * 0.012;
+        beaconPool.material.opacity = 0.19 + Math.sin(t * 3.1) * 0.014;
         moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
         grassWind.value = t;
         starUniforms.uTime.value = t;
