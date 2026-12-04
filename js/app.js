@@ -1670,7 +1670,7 @@
         const rr = A.mulberry32(4477);
         const pos = [], col = [];
 
-        const ROCK = [0x4d5257, 0x454a50, 0x585e64, 0x4a4f55, 0x3f444a];
+        const ROCK = [0x3f4449, 0x383d43, 0x474d53, 0x3c4147, 0x33383d];
         const MOSS = [0x232a20, 0x283026, 0x1d241d];
         const BARK = [0x241e1a, 0x1e1815, 0x2a231c];
 
@@ -1796,7 +1796,8 @@
         geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         geo.computeVertexNormals();
         const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 1, metalness: 0, flatShading: true
+            vertexColors: true, roughness: 1, metalness: 0,
+            emissive: 0x070a0e, emissiveIntensity: 1
         }));
         mesh.frustumCulled = false;
         scene.add(mesh);
