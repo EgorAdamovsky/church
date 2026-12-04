@@ -18,8 +18,8 @@
 
     const W = canvas.width, H = canvas.height, CX = W / 2;
     const GROUND = 468;            // линия камня, на которой стоят ноги
-    const BEAT = 60000 / 84;       // тот же шаг, что у барабанного трека (84 удара)
-    const MAX_RUNES = 7;
+    const BEAT = 60000 / 100;      // тот же шаг, что у барабанного трека (100 удара)
+    const MAX_RUNES = 5;
     const HIT_R = 64;
     const DRUM_X = CX + 8, DRUM_Y = GROUND - 118, DRUM_R = 52;
 
@@ -277,7 +277,11 @@
             } catch (_) {
             }
         }
-        const gain = r.big ? 3 : 1 + Math.min(2, Math.floor(combo / 8));
+        // ритм: бонус за попадание в такт
+        const beatPhase = (((now - beatBase) % BEAT) + BEAT) % BEAT;
+        const beatDist = Math.min(beatPhase, BEAT - beatPhase);
+        const rhythmBonus = beatDist < BEAT * 0.15 ? 2 : (beatDist < BEAT * 0.3 ? 1 : 0);
+        const gain = (r.big ? 3 : 1 + Math.min(2, Math.floor(combo / 8))) + rhythmBonus;
         score += gain;
         hitAt = now;
         comboAt = now;
@@ -287,6 +291,7 @@
         shocks.push({x: p.x, y: p.y, born: now, big: r.big});
         bursts.push({x: p.x, y: p.y, born: now, big: r.big});
         pops.push({x: p.x, y: p.y, born: now, gain: gain});
+        if (rhythmBonus > 0) pops.push({x: p.x, y: p.y - 30, born: now, gain: rhythmBonus === 2 ? '♪♪' : '♪', isRhythm: true});
         const sparks = r.big ? 34 : 22;
         for (let i = 0; i < sparks; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -337,7 +342,7 @@
                 if (A.audio && A.audio.pulse) A.audio.pulse(bi, combo);
                 const el = (now - startedAt) / 1000;
                 // руны рождаются ровно на удар бубна; к середине забега — чаще
-                const every = el < 20 ? 2 : 1;
+                const every = el < 20 ? 3 : 2;
                 if (bi % every === 0) {
                     ignite(now);
                     if (el > 40 && Math.random() < 0.35) ignite(now);
@@ -1297,7 +1302,8 @@
             g.fillStyle = '#ffe8c4';
             g.font = '700 26px "PT Serif", Georgia, serif';
             g.textAlign = 'center';
-            g.fillText('+' + p.gain, p.x, p.y - 20 - age * 42);
+            const label = p.isRhythm ? p.gain : ('+' + p.gain);
+            g.fillText(label, p.x, p.y - 20 - age * 42);
             g.globalAlpha = 1;
         }
 

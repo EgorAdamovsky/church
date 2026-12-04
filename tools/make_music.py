@@ -304,15 +304,11 @@ def melody_path(tempo):
 def drum_map_game(tempo):
     D = {}
     for bar in range(0, 34):
-        D.setdefault(bar, []).extend([(0, 0.95, 'low'), (2.5, 0.55, 'tap'), (3.5, 0.4, 'tap')])
-        if bar >= 2:
-            D[bar].extend([(i * 0.5, 0.16, 'r') for i in (1, 3, 5, 7)])
-        if bar >= 8:
-            D[bar].extend([(1.75, 0.3, 'tap'), (3.25, 0.22, 'tap')])
-        if 16 <= bar < 24:
-            D[bar].append((2.0, 0.6, 'low'))
-        if bar % 8 == 7:
-            D[bar].extend([(3.6, 0.4, 'tap'), (3.8, 0.3, 'tap'), (0, 0.5, 'r')])
+        # простой и читаемый: сильный удар на 1, лёгкий на 2,3,4; рэттл на восьмых
+        D.setdefault(bar, []).extend([
+            (0, 1.0, 'low'), (1.0, 0.5, 'low'), (2.0, 0.65, 'low'), (3.0, 0.45, 'low'),
+        ])
+        D[bar].extend([(i * 0.5, 0.15, 'r') for i in range(1, 8)])
     return D
 
 
@@ -375,9 +371,9 @@ def main():
                                                       float(np.sqrt(np.mean(path ** 2)))))
 
     game = render_track(
-        seconds=88.0, seed=29, tempo=84,
-        drum_map=drum_map_game(84), melody=melody_game(84),
-        drum_level=1.1, flute_level=0.95, wind_level=0.75, drone_level=0.9, rattle_level=1.0
+        seconds=88.0, seed=29, tempo=100,
+        drum_map=drum_map_game(100), melody=[],
+        drum_level=1.2, flute_level=0.0, wind_level=0.4, drone_level=0.6, rattle_level=1.2
     )
     fade = int(2.5 * SR)
     game[:fade] *= np.linspace(0, 1, fade)

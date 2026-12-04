@@ -8,7 +8,7 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3', gain: 0.62, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3?v=8', gain: 1.0, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';
@@ -22,7 +22,7 @@
     if (!AC) return null;
     ctx = new AC();
     master = ctx.createGain();
-    master.gain.value = enabled ? 0.5 : 0;
+    master.gain.value = enabled ? 0.8 : 0;
     master.connect(ctx.destination);
     bus = ctx.createGain();
     bus.gain.value = 0.9;
@@ -232,6 +232,9 @@
         src.connect(gain);
         src.start();
         nodes[key] = {gain, src, buffer: buf};
+        // сразу ставим громкость без долгого фейда
+        gain.gain.cancelScheduledValues(ctx.currentTime);
+        gain.gain.setValueAtTime(key === musicTarget && enabled ? MUSIC[key].gain : 0.0001, ctx.currentTime);
         applyMix(true);
       })
       .catch(() => {
@@ -307,6 +310,13 @@
     const n = nodes.drums;
     if (!n) {
       ensureTrack('drums');
+      const check = setInterval(() => {
+        if (nodes.drums) {
+          clearInterval(check);
+          startGameTrack();
+        }
+      }, 100);
+      setTimeout(() => clearInterval(check), 5000);
       return;
     }
     try { n.src.stop(); } catch (e) {}
@@ -316,6 +326,9 @@
     src.connect(n.gain);
     src.start();
     n.src = src;
+    // сразу ставим громкость, без долгого фейда
+    n.gain.gain.cancelScheduledValues(ctx.currentTime);
+    n.gain.gain.setValueAtTime(MUSIC.drums.gain, ctx.currentTime);
   }
 
   function clock() {
@@ -334,9 +347,9 @@
   function toggle() {
     enabled = !enabled;
     localStorage.setItem('altar.muted', enabled ? '0' : '1');
-    if (enabled) {
+          if (enabled) {
       start();
-      if (master && ctx) master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.3);
+      if (master && ctx) master.gain.linearRampToValueAtTime(0.8, ctx.currentTime + 0.3);
       applyMix(false);
     } else if (master && ctx) {
       master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.25);
@@ -353,9 +366,18 @@
     gameMode(on) {
       loopPaused = !!on;
       setTrack(on ? 'drums' : 'path');
+      if (on) {
+        startGameTrack();
+        // если трек уже загружен — сразу ставим громкость
+        const n = nodes.drums;
+        if (n) {
+          n.gain.gain.cancelScheduledValues(ctx.currentTime);
+          n.gain.gain.setValueAtTime(MUSIC.drums.gain, ctx.currentTime);
+        }
+      }
     },
     suspend() { if (master && ctx) master.gain.linearRampToValueAtTime(0.0001, ctx.currentTime + 0.2); },
-    resume() { if (master && ctx && enabled) master.gain.linearRampToValueAtTime(0.5, ctx.currentTime + 0.2); }
+    resume() { if (master && ctx && enabled) master.gain.linearRampToValueAtTime(0.8, ctx.currentTime + 0.2); }
   };
 
   // первый жест — запуск звука (политика браузеров)
