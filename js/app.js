@@ -144,14 +144,15 @@
     const startRadius = () => (Math.min(innerWidth, innerHeight) < 760 ? 44 : 30);
     let theta = 0.78, phi = 1.34, radius = startRadius();
 
-    const renderer = new THREE.WebGLRenderer({antialias: true});
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || Math.min(innerWidth, innerHeight) < 768;
+    const renderer = new THREE.WebGLRenderer({antialias: !isMobile, powerPreference: 'high-performance'});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1 : 2));
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     // сцена статичная: тень от луны считается один раз, а не каждый кадр
     renderer.shadowMap.autoUpdate = false;
     mount.appendChild(renderer.domElement);
@@ -525,21 +526,21 @@
     moonSprite.scale.set(34, 34, 1);
     scene.add(moonSprite);
 
-    scene.add(new THREE.AmbientLight(0x232c38, 0.22));
-    scene.add(new THREE.HemisphereLight(0x2b3a4c, 0x0f1215, 0.21));
+    scene.add(new THREE.AmbientLight(0x232c38, 0.34));
+    scene.add(new THREE.HemisphereLight(0x2b3a4c, 0x0f1215, 0.30));
     // направление совпадает с диском луны на небе, поэтому тени падают именно от неё
-    const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.95);
+    const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.8);
     moonLight.position.set(-58, 62, -120);
     moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(2048, 2048);
+    moonLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
     moonLight.shadow.camera.left = -78;
     moonLight.shadow.camera.right = 78;
     moonLight.shadow.camera.top = 78;
     moonLight.shadow.camera.bottom = -78;
     moonLight.shadow.camera.near = 40;
     moonLight.shadow.camera.far = 280;
-    moonLight.shadow.bias = -0.0006;
-    moonLight.shadow.normalBias = 0.45;
+    moonLight.shadow.bias = -0.001;
+    moonLight.shadow.normalBias = 0.8;
     moonLight.shadow.camera.updateProjectionMatrix();
     scene.add(moonLight);
 
@@ -1261,7 +1262,7 @@
         const n = Math.round(count * grassDense);
         const rr = A.mulberry32(seed);
         const mesh = new THREE.InstancedMesh(geo || grassGeo, grassMat, n);
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = true;
         mesh.receiveShadow = true;
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const pos = new THREE.Vector3(), scl = new THREE.Vector3();
@@ -1578,7 +1579,7 @@
             vertexColors: true, roughness: 1, metalness: 0,
             side: THREE.DoubleSide
         }));
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = true;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
@@ -1625,7 +1626,7 @@
             }),
             Math.round(2200 * grassDense)
         );
-        fern.frustumCulled = false;
+        fern.frustumCulled = true;
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const p = new THREE.Vector3(), s = new THREE.Vector3(), e = new THREE.Euler();
         for (let i = 0; i < fern.count; i++) {
@@ -1825,7 +1826,7 @@
         const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
             vertexColors: true, roughness: 1, metalness: 0
         }));
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = true;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
@@ -1885,7 +1886,7 @@
         const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({
             vertexColors: true, side: THREE.DoubleSide, fog: true
         }));
-        mesh.frustumCulled = false;
+        mesh.frustumCulled = true;
         scene.add(mesh);
     })();
 
@@ -2073,10 +2074,12 @@
             if (!c.light && n < MAX_LIGHT) {
                 const l = new THREE.PointLight(0xffb060, 0.8, 6);
                 l.position.y = 1;
-                l.castShadow = true;
-                l.shadow.mapSize.set(512, 512);
-                l.shadow.bias = -0.001;
-                l.shadow.normalBias = 0.2;
+                l.castShadow = !isMobile;
+                if (!isMobile) {
+                    l.shadow.mapSize.set(256, 256);
+                    l.shadow.bias = -0.002;
+                    l.shadow.normalBias = 0.4;
+                }
                 c.group.add(l);
                 c.light = l;
                 n++;
