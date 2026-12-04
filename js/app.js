@@ -150,6 +150,10 @@
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    // сцена статичная: тень от луны считается один раз, а не каждый кадр
+    renderer.shadowMap.autoUpdate = false;
     mount.appendChild(renderer.domElement);
 
     // ---------- небо ----------
@@ -521,16 +525,23 @@
     moonSprite.scale.set(34, 34, 1);
     scene.add(moonSprite);
 
-    scene.add(new THREE.AmbientLight(0x232c38, 0.33));
-    scene.add(new THREE.HemisphereLight(0x2b3a4c, 0x0f1215, 0.27));
-    const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.66);
-    moonLight.position.set(-30, 44, -62);
+    scene.add(new THREE.AmbientLight(0x232c38, 0.22));
+    scene.add(new THREE.HemisphereLight(0x2b3a4c, 0x0f1215, 0.21));
+    // направление совпадает с диском луны на небе, поэтому тени падают именно от неё
+    const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.95);
+    moonLight.position.set(-58, 62, -120);
+    moonLight.castShadow = true;
+    moonLight.shadow.mapSize.set(2048, 2048);
+    moonLight.shadow.camera.left = -78;
+    moonLight.shadow.camera.right = 78;
+    moonLight.shadow.camera.top = 78;
+    moonLight.shadow.camera.bottom = -78;
+    moonLight.shadow.camera.near = 40;
+    moonLight.shadow.camera.far = 280;
+    moonLight.shadow.bias = -0.0006;
+    moonLight.shadow.normalBias = 0.45;
+    moonLight.shadow.camera.updateProjectionMatrix();
     scene.add(moonLight);
-
-    // холодный заполняющий свет лепит грани камня, а не только верх
-    const fillLight = new THREE.DirectionalLight(0x596a7e, 0.21);
-    fillLight.position.set(34, 18, 46);
-    scene.add(fillLight);
 
     // огонь свечей — единственный тёплый источник в холодном мире.
     // пока свечей нет, всё это выключено: пустой алтарь только холодный камень
@@ -538,34 +549,8 @@
     fireLight.position.set(0, 2.35 + ALTAR_LIFT, 0);
     scene.add(fireLight);
 
-    // дальний отсвет: с края поляны алтарь виден тёплой точкой
-    const beaconLight = new THREE.PointLight(0xff7c2e, 0, 54, 1);
-    beaconLight.position.set(0, 3.2 + ALTAR_LIFT, 0);
-    scene.add(beaconLight);
-
-    // ореол у пламени. depthTest выключен: плоскость спрайта иначе режется
-    // о столешницу и оставляет полосу поперёк алтаря
-    const beaconGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: A.tex.glow, color: 0xffb268, transparent: true, opacity: 0,
-        depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
-        fog: false, toneMapped: false
-    }));
-    beaconGlow.position.set(0, 1.45 + ALTAR_LIFT, 0);
-    beaconGlow.scale.set(8.5, 8.5, 1);
-    beaconGlow.renderOrder = 4;
-    scene.add(beaconGlow);
-
-    // тёплая лужа на столешнице: ровное пятно света, без плоскостей в воздухе
-    const beaconPool = new THREE.Mesh(
-        new THREE.CircleGeometry(4.4, 44),
-        new THREE.MeshBasicMaterial({
-            map: A.tex.glow, color: 0xff9646, transparent: true, opacity: 0,
-            depthWrite: false, blending: THREE.AdditiveBlending, fog: false
-        })
-    );
-    beaconPool.rotation.x = -Math.PI / 2;
-    beaconPool.position.set(0, ALTAR_LIFT + 0.035, 0);
-    scene.add(beaconPool);
+    // никаких светящихся спрайтов и нарисованных пятен: только настоящий
+    // свет точечных источников и луны
 
     // ---------- земля ----------
     function smoothstep(a, b, x) {
@@ -615,6 +600,7 @@
     const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({
         color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, flatShading: true
     }));
+    ground.receiveShadow = true;
     scene.add(ground);
 
     // ---------- камень-алтарь ----------
@@ -626,7 +612,7 @@
     }
 
     const rockMat = new THREE.MeshStandardMaterial({
-        color: 0x2a2c2e, roughness: 0.98, metalness: 0.02, flatShading: true
+        color: 0x222426, roughness: 0.98, metalness: 0.02, flatShading: false
     });
     const capMat = new THREE.MeshStandardMaterial({
         color: 0x2f3134, roughness: 0.96, metalness: 0.02,
@@ -709,9 +695,11 @@
         }
         geo.computeVertexNormals();
         const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            color: 0x282a2c, roughness: 1, metalness: 0.02, flatShading: true
+            color: 0x202224, roughness: 1, metalness: 0.02, flatShading: false
         }));
         m.position.y = -2.22;
+        m.castShadow = true;
+        m.receiveShadow = true;
         altar.add(m);
     })();
 
@@ -761,7 +749,10 @@
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setIndex(idx);
         geo.computeVertexNormals();
-        altar.add(new THREE.Mesh(geo, rockMat));
+        const body = new THREE.Mesh(geo, rockMat);
+        body.castShadow = true;
+        body.receiveShadow = true;
+        altar.add(body);
     })();
 
 
@@ -797,7 +788,10 @@
         }
         geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
         geo.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
-        altar.add(new THREE.Mesh(geo, capMat));
+        const cap = new THREE.Mesh(geo, capMat);
+        cap.castShadow = true;
+        cap.receiveShadow = true;
+        altar.add(cap);
 
     })();
 
@@ -1268,6 +1262,7 @@
         const rr = A.mulberry32(seed);
         const mesh = new THREE.InstancedMesh(geo || grassGeo, grassMat, n);
         mesh.frustumCulled = false;
+        mesh.receiveShadow = true;
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const pos = new THREE.Vector3(), scl = new THREE.Vector3();
         const euler = new THREE.Euler(), col = new THREE.Color();
@@ -1584,6 +1579,8 @@
             side: THREE.DoubleSide
         }));
         mesh.frustumCulled = false;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         scene.add(mesh);
     })();
 
@@ -1670,8 +1667,7 @@
         const rr = A.mulberry32(4477);
         const pos = [], col = [];
 
-        const ROCK = [0x3f4449, 0x383d43, 0x474d53, 0x3c4147, 0x33383d];
-        const MOSS = [0x232a20, 0x283026, 0x1d241d];
+        const ROCK = [0x1a1d20, 0x16191c, 0x1e2226, 0x1c1f22, 0x14171a];
         const BARK = [0x241e1a, 0x1e1815, 0x2a231c];
 
         function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c) {
@@ -1687,7 +1683,6 @@
             const seed = rr() * 40;
             const ca = Math.cos(seed), sa = Math.sin(seed);
             const tone = new THREE.Color(ROCK[(rr() * ROCK.length) | 0]);
-            const moss = new THREE.Color(MOSS[(rr() * MOSS.length) | 0]);
             const ry = rad * squash;
             const cy = base + ry * 0.58;
             const pts = [];
@@ -1701,8 +1696,8 @@
                         + A.noise3(nx * 4.3 - seed * 0.7, ny * 4.3, nz * 4.3 + seed) * 0.08;
                     const px = nx * ca - nz * sa, pz = nx * sa + nz * ca;
                     const c = tone.clone().multiplyScalar(0.78 + (k - 1) * 0.55 + rr() * 0.12);
+                    // мох убран: зелёные мшистые валуны запрещены (требование 13)
                     const up = Math.max(0, Math.min(1, (ny - 0.1) / 0.65));
-                    if (mossy && up > 0) c.lerp(moss, up * 0.8);
                     pts.push([
                         cx + px * rad * k, cy + ny * ry * k, cz + pz * rad * k, c
                     ]);
@@ -1796,12 +1791,43 @@
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        geo.computeVertexNormals();
+        // сглаженные нормали: у валунов общие вершины, поэтому усредняем
+        // нормали граней по совпадающим точкам — никаких чёрных сколов
+        const nrm = new Float32Array(pos.length);
+        const acc = new Map();
+        const vkey = (x, y, z) => x.toFixed(4) + ',' + y.toFixed(4) + ',' + z.toFixed(4);
+        for (let i = 0; i < pos.length; i += 9) {
+            const ax = pos[i], ay = pos[i + 1], az = pos[i + 2];
+            const bx = pos[i + 3], by = pos[i + 4], bz = pos[i + 5];
+            const cx = pos[i + 6], cy = pos[i + 7], cz = pos[i + 8];
+            const nx = (by - ay) * (cz - az) - (bz - az) * (cy - ay);
+            const ny = (bz - az) * (cx - ax) - (bx - ax) * (cz - az);
+            const nz = (bx - ax) * (cy - ay) - (by - ay) * (cx - ax);
+            for (let k = 0; k < 3; k++) {
+                const px = pos[i + k * 3], py = pos[i + k * 3 + 1], pz = pos[i + k * 3 + 2];
+                const key = vkey(px, py, pz);
+                let e = acc.get(key);
+                if (!e) {
+                    e = [0, 0, 0];
+                    acc.set(key, e);
+                }
+                e[0] += nx; e[1] += ny; e[2] += nz;
+            }
+        }
+        for (let i = 0; i < pos.length; i += 3) {
+            const e = acc.get(vkey(pos[i], pos[i + 1], pos[i + 2]));
+            const len = Math.hypot(e[0], e[1], e[2]) || 1;
+            nrm[i] = e[0] / len;
+            nrm[i + 1] = e[1] / len;
+            nrm[i + 2] = e[2] / len;
+        }
+        geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
         const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
-            vertexColors: true, roughness: 1, metalness: 0,
-            emissive: 0x070a0e, emissiveIntensity: 1
+            vertexColors: true, roughness: 1, metalness: 0
         }));
         mesh.frustumCulled = false;
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
         scene.add(mesh);
     })();
 
@@ -2025,6 +2051,7 @@
         scene.remove(c.group);
         candles.delete(id);
         if (activeId === id) hideTip();
+        renderer.shadowMap.needsUpdate = true;
         try {
             c.geo.dispose();
             c.mat.dispose();
@@ -2046,9 +2073,14 @@
             if (!c.light && n < MAX_LIGHT) {
                 const l = new THREE.PointLight(0xffb060, 0.8, 6);
                 l.position.y = 1;
+                l.castShadow = true;
+                l.shadow.mapSize.set(512, 512);
+                l.shadow.bias = -0.001;
+                l.shadow.normalBias = 0.2;
                 c.group.add(l);
                 c.light = l;
                 n++;
+                renderer.shadowMap.needsUpdate = true;
             }
         });
     }
@@ -2122,6 +2154,7 @@
                 candles.set(n.id, makeCandle(n, spot));
             });
             assignLights();
+            renderer.shadowMap.needsUpdate = true;
             updatePlace();
         } catch (_) {
         }
@@ -3206,9 +3239,6 @@
         const warmPower = Math.min(1, litCandles / 5);
 
         fireLight.intensity = warmLevel * warmPower * (1.5 + glowFlick * 0.9);
-        beaconLight.intensity = warmLevel * (0.08 + 0.16 * warmPower + Math.sin(t * 2.3) * 0.028);
-        beaconGlow.material.opacity = warmLevel * (0.1 + 0.16 * warmPower + glowFlick * 0.22 + Math.sin(t * 3.7) * 0.012);
-        beaconPool.material.opacity = warmLevel * (0.08 + 0.12 * warmPower + Math.sin(t * 3.1) * 0.014);
         sparkMat.opacity = warmLevel * (0.18 + 0.26 * warmPower);
         moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
         grassWind.value = t;
@@ -3244,5 +3274,7 @@
     document.addEventListener('visibilitychange', () => {
         if (!document.hidden) load();
     });
+    // один проход теней по статичной сцене
+    renderer.shadowMap.needsUpdate = true;
     animate();
 })();
