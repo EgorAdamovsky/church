@@ -138,7 +138,7 @@
 
     // ---------- сцена ----------
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x0a0f16, 0.006);;
+    scene.fog = new THREE.FogExp2(0x07101a, 0.0054);
 
     const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 900);
     const startRadius = () => (Math.min(innerWidth, innerHeight) < 760 ? 44 : 30);
@@ -157,9 +157,9 @@
         const geo = new THREE.SphereGeometry(320, 40, 28);
         const p = geo.attributes.position;
         const col = new Float32Array(p.count * 3);
-        const top = new THREE.Color(0x03050b);
-        const mid = new THREE.Color(0x080d18);
-        const low = new THREE.Color(0x101519);
+        const top = new THREE.Color(0x02040a);
+        const mid = new THREE.Color(0x060c18);
+        const low = new THREE.Color(0x0a1219);
         for (let i = 0; i < p.count; i++) {
             const y = p.getY(i) / 320;
             const c = y > 0.25 ? top.clone().lerp(mid, 1 - Math.min(1, (y - 0.25) / 0.6))
@@ -521,14 +521,14 @@
     moonSprite.scale.set(34, 34, 1);
     scene.add(moonSprite);
 
-    scene.add(new THREE.AmbientLight(0x28313c, 0.44));
-    scene.add(new THREE.HemisphereLight(0x33404e, 0x14161a, 0.36));
-    const moonLight = new THREE.DirectionalLight(0xa7b4c2, 0.55);
+    scene.add(new THREE.AmbientLight(0x232c38, 0.33));
+    scene.add(new THREE.HemisphereLight(0x2b3a4c, 0x0f1215, 0.27));
+    const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.66);
     moonLight.position.set(-30, 44, -62);
     scene.add(moonLight);
 
     // холодный заполняющий свет лепит грани камня, а не только верх
-    const fillLight = new THREE.DirectionalLight(0x64707e, 0.28);
+    const fillLight = new THREE.DirectionalLight(0x596a7e, 0.21);
     fillLight.position.set(34, 18, 46);
     scene.add(fillLight);
 
@@ -1260,7 +1260,7 @@
     const farGrassGeo = farTuftGeometry();
     const grassMat = grassMaterial();
 
-    const GRASS_TONES = [0x131917, 0x161d1a, 0x19211d, 0x1d2520, 0x212923, 0x252c26, 0x283028];
+    const GRASS_TONES = [0x0f1d15, 0x122318, 0x16291c, 0x1a2e20, 0x1e3323, 0x223826, 0x263d2a];
     const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.45 : 1;
 
     function sowGrass(count, rMin, rMax, seed, sMin, sMax, geo) {
@@ -1432,8 +1432,8 @@
             }
         }
 
-        const NEEDLE = [0x1c2a25, 0x20302a, 0x18241f, 0x26352c, 0x1e2c26];
-        const LEAF = [0x1f2a22, 0x253026, 0x1a241e, 0x2a3529, 0x222c24];
+        const NEEDLE = [0x163029, 0x1a3830, 0x122821, 0x1f4034, 0x17332b];
+        const LEAF = [0x1a3024, 0x20382a, 0x142a1f, 0x24402e, 0x1c3528];
         const BARK = [0x241e1a, 0x1e1815, 0x2a231c];
         const pick = (list, r) => new THREE.Color(list[(r() * list.length) | 0]);
 
@@ -1624,7 +1624,7 @@
         const fern = new THREE.InstancedMesh(
             fernGeo(),
             new THREE.MeshStandardMaterial({
-                color: 0x1a221d, roughness: 1, side: THREE.DoubleSide, flatShading: true
+                color: 0x152b1e, roughness: 1, side: THREE.DoubleSide, flatShading: true
             }),
             Math.round(2200 * grassDense)
         );
@@ -1898,8 +1898,8 @@
         const rr = A.mulberry32(8080);
         for (let i = 0; i < 7; i++) {
             const s = new THREE.Sprite(new THREE.SpriteMaterial({
-                map: A.tex.mist, color: 0x8fa4c2, transparent: true,
-                opacity: 0.1, depthWrite: false, fog: false
+                map: A.tex.mist, color: 0x7288a8, transparent: true,
+                opacity: 0.07, depthWrite: false, fog: false
             }));
             const a = rr() * Math.PI * 2;
             const r = 12 + rr() * 34;

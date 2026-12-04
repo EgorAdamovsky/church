@@ -56,6 +56,7 @@ body::after {
 #scene canvas {
     display: block;
     touch-action: none;
+    filter: saturate(1.3) contrast(1.11) brightness(0.97);
 }
 
 /* ---------------------------------------------------------------- кнопки сцены */
