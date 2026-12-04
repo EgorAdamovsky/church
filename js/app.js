@@ -532,21 +532,21 @@
     fillLight.position.set(34, 18, 46);
     scene.add(fillLight);
 
-    // огонь свечей — единственный тёплый источник в холодном мире,
-    // поэтому он светит сильно и далеко: пятно на алтаре, ступенях и траве
-    const fireLight = new THREE.PointLight(0xff8a3c, 1.55, 15, 1.6);
+    // огонь свечей — единственный тёплый источник в холодном мире.
+    // пока свечей нет, всё это выключено: пустой алтарь только холодный камень
+    const fireLight = new THREE.PointLight(0xff8a3c, 0, 15, 1.6);
     fireLight.position.set(0, 2.35 + ALTAR_LIFT, 0);
     scene.add(fireLight);
 
     // дальний отсвет: с края поляны алтарь виден тёплой точкой
-    const beaconLight = new THREE.PointLight(0xff7c2e, 0.3, 54, 1);
+    const beaconLight = new THREE.PointLight(0xff7c2e, 0, 54, 1);
     beaconLight.position.set(0, 3.2 + ALTAR_LIFT, 0);
     scene.add(beaconLight);
 
     // ореол у пламени. depthTest выключен: плоскость спрайта иначе режется
     // о столешницу и оставляет полосу поперёк алтаря
     const beaconGlow = new THREE.Sprite(new THREE.SpriteMaterial({
-        map: A.tex.glow, color: 0xffb268, transparent: true, opacity: 0.26,
+        map: A.tex.glow, color: 0xffb268, transparent: true, opacity: 0,
         depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
         fog: false, toneMapped: false
     }));
@@ -559,7 +559,7 @@
     const beaconPool = new THREE.Mesh(
         new THREE.CircleGeometry(4.4, 44),
         new THREE.MeshBasicMaterial({
-            map: A.tex.glow, color: 0xff9646, transparent: true, opacity: 0.2,
+            map: A.tex.glow, color: 0xff9646, transparent: true, opacity: 0,
             depthWrite: false, blending: THREE.AdditiveBlending, fog: false
         })
     );
@@ -1942,13 +1942,16 @@
     }
     const sparkGeo = new THREE.BufferGeometry();
     sparkGeo.setAttribute('position', new THREE.BufferAttribute(sparkPos, 3));
-    scene.add(new THREE.Points(sparkGeo, new THREE.PointsMaterial({
-        map: A.tex.ember, size: 0.08, color: 0xffb266, transparent: true, opacity: 0.4,
+    const sparkMat = new THREE.PointsMaterial({
+        map: A.tex.ember, size: 0.08, color: 0xffb266, transparent: true, opacity: 0,
         blending: THREE.AdditiveBlending, depthWrite: false
-    })));
+    });
+    scene.add(new THREE.Points(sparkGeo, sparkMat));
 
     // ---------- свечки ----------
     const candles = new Map();
+    let litCandles = 0;   // сколько свечей реально горит
+    let warmLevel = 0;    // плавно гаснущий тёплый свет алтаря
 
     function progress(note) {
         const total = (note.days || BASE_DAYS) * DAY;
@@ -2049,6 +2052,7 @@
 
     function updateCandles(t, dt) {
         const dead = [];
+        let lit = 0;
         candles.forEach((c, id) => {
             const p = progress(c.note);
             if (p <= 0) {
@@ -2057,6 +2061,7 @@
                 if (c.fade <= 0) dead.push(id);
                 return;
             }
+            lit++;
             A.candleUpdate(c, p, t);
             const fl = 0.9 + Math.sin(t * 8.6 + c.phase) * 0.07 + Math.sin(t * 15.3 + c.phase * 1.7) * 0.04;
             if (c.light) {
@@ -2065,6 +2070,7 @@
                 c.light.intensity = (0.34 + 0.66 * p) * fl;
             }
         });
+        litCandles = lit;
         dead.forEach(removeCandle);
     }
 
@@ -3189,10 +3195,18 @@
         });
 
         const glowFlick = Math.sin(t * 6.2) * 0.09 + Math.sin(t * 11.7) * 0.05 + Math.sin(t * 19.3) * 0.03;
-        fireLight.intensity = 1.5 + glowFlick * 0.9;
-        beaconLight.intensity = 0.22 + Math.sin(t * 2.3) * 0.028;
-        beaconGlow.material.opacity = 0.24 + glowFlick * 0.22 + Math.sin(t * 3.7) * 0.012;
-        beaconPool.material.opacity = 0.19 + Math.sin(t * 3.1) * 0.014;
+
+        // тёплый свет живёт только пока горят свечи: пустой алтарь не светится
+        const warmTarget = litCandles > 0 ? 1 : 0;
+        warmLevel += (warmTarget - warmLevel) * Math.min(1, dt * 2.6);
+        if (warmLevel < 0.002) warmLevel = 0;
+        const warmPower = Math.min(1, litCandles / 5);
+
+        fireLight.intensity = warmLevel * warmPower * (1.5 + glowFlick * 0.9);
+        beaconLight.intensity = warmLevel * (0.08 + 0.16 * warmPower + Math.sin(t * 2.3) * 0.028);
+        beaconGlow.material.opacity = warmLevel * (0.1 + 0.16 * warmPower + glowFlick * 0.22 + Math.sin(t * 3.7) * 0.012);
+        beaconPool.material.opacity = warmLevel * (0.08 + 0.12 * warmPower + Math.sin(t * 3.1) * 0.014);
+        sparkMat.opacity = warmLevel * (0.18 + 0.26 * warmPower);
         moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
         grassWind.value = t;
         starUniforms.uTime.value = t;
