@@ -101,7 +101,7 @@
     const seed = A.hash(String(note && note.id != null ? note.id : 'preview'));
     const rr = A.mulberry32(seed);
 
-    const H = 0.9 + rr() * 0.62;
+    const H = 1.2;
     const R = 0.145 + rr() * 0.075;
 
     const baseCol = new THREE.Color(A.WAX[(seed >>> 7) % A.WAX.length]);
@@ -157,6 +157,7 @@
 
     const group = new THREE.Group();
     const body = new THREE.Mesh(geo, mat);
+    body.frustumCulled = false;
     group.add(body);
 
     const puddleMat = new THREE.MeshStandardMaterial({
@@ -216,7 +217,8 @@
   };
 
   // Деформация воска по мере горения
-  function deform(c, melt) {
+  function deform(c, melt, p) {
+    p = (p == null) ? (1 - melt) : p;
     const arr = c.geo.attributes.position.array;
     const leanX = Math.cos(c.leanA) * c.lean;
     const leanZ = Math.sin(c.leanA) * c.lean;
@@ -229,7 +231,7 @@
       const a = c.ang[i];
       const bulge = 1 + melt * soft * (0.38 + 0.26 * Math.sin(a * 3 + seedShift));
       arr[i * 3] = c.base[i * 3] * bulge + melt * soft * 0.42 * leanX;
-      arr[i * 3 + 1] = c.base[i * 3 + 1] * (1 - 0.2 * melt * soft);
+      arr[i * 3 + 1] = c.base[i * 3 + 1] * p;
       arr[i * 3 + 2] = c.base[i * 3 + 2] * bulge + melt * soft * 0.42 * leanZ;
     }
     c.geo.attributes.position.needsUpdate = true;
@@ -242,11 +244,15 @@
     p = A.clamp(p, 0.05, 1);
     const melt = 1 - p;
 
-    c.body.scale.y = p;
+    // Масштабируем высоту через геометрию, а не через scale (scale не отображается)
+    const arr = c.geo.attributes.position.array;
+    for (let i = 0; i < c.hh.length; i++) {
+      arr[i * 3 + 1] = c.base[i * 3 + 1] * p;
+    }
+    c.geo.attributes.position.needsUpdate = true;
+    if (c.melt < 0 || Math.abs(melt - c.melt) > 0.006) deform(c, melt, p);
 
-    if (c.melt < 0 || Math.abs(melt - c.melt) > 0.006) deform(c, melt);
-
-    const top = c.H * p * (1 - 0.17 * melt);
+    const top = c.H * p;
     const flick = 0.92
       + Math.sin(t * 9 + c.phase) * 0.055
       + Math.sin(t * 17 + c.phase * 2.1) * 0.03;

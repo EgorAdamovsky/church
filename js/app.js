@@ -1984,8 +1984,9 @@
     let warmLevel = 0;    // плавно гаснущий тёплый свет алтаря
 
     function progress(note) {
-        const total = (note.days || BASE_DAYS) * DAY;
-        return Math.max(0, Math.min(1, 1 - (Date.now() - Number(note.createdAt)) / total));
+        // высота отражает абсолютное оставшееся время (все свечи горят с одинаковой скоростью)
+        const remaining = (note.days || BASE_DAYS) * DAY - (Date.now() - Number(note.createdAt));
+        return Math.max(0.05, Math.min(1, remaining / (30 * DAY)));
     }
 
     function usedSpots() {
@@ -2103,7 +2104,7 @@
             A.candleUpdate(c, p, t);
             const fl = 0.9 + Math.sin(t * 8.6 + c.phase) * 0.07 + Math.sin(t * 15.3 + c.phase * 1.7) * 0.04;
             if (c.light) {
-                const top = c.H * p * (1 - 0.17 * (1 - p));
+                const top = c.H * p;
                 c.light.position.y = top + 0.15;
                 c.light.intensity = (0.34 + 0.66 * p) * fl;
             }
