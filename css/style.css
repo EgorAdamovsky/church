@@ -756,7 +756,7 @@ body::after {
 
 /* ---------------------------------------------------------------- хранилище */
 
-#adminLock, #adminPanel {
+#adminLock, #adminPanel, #altarsModal {
     position: fixed;
     inset: 0;
     z-index: 40;
@@ -768,7 +768,7 @@ body::after {
     backdrop-filter: blur(5px);
 }
 
-#adminLock[hidden], #adminPanel[hidden] {
+#adminLock[hidden], #adminPanel[hidden], #altarsModal[hidden] {
     display: none;
 }
 
@@ -794,7 +794,7 @@ body::after {
     color: #ffe0b8;
 }
 
-#adminLockClose, #adminClose {
+#adminLockClose, #adminClose, #altarsClose {
     position: absolute;
     top: 10px;
     right: 14px;
@@ -810,7 +810,7 @@ body::after {
     cursor: pointer;
 }
 
-#adminLockClose:hover, #adminClose:hover {
+#adminLockClose:hover, #adminClose:hover, #altarsClose:hover {
     color: var(--copper);
 }
 
@@ -1177,5 +1177,237 @@ body::after {
 @media (prefers-reduced-motion: reduce) {
     * {
         transition-duration: .01ms !important;
+    }
+}
+
+/* ---------------------------------------------------------------- алтари */
+
+#altarBar {
+    position: fixed;
+    top: 18px;
+    left: 20px;
+    z-index: 6;
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    max-width: calc(100vw - 92px);
+}
+
+#altarListBtn, #altarShare {
+    height: 40px;
+    border: 1px solid rgba(242, 234, 217, .14);
+    border-radius: 3px;
+    background: rgba(12, 10, 8, .55);
+    color: rgba(242, 234, 217, .78);
+    font: inherit;
+    cursor: pointer;
+    backdrop-filter: blur(4px);
+    transition: color .2s, border-color .2s, background .2s;
+}
+
+#altarListBtn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 0 14px;
+}
+
+#altarListBtn::before {
+    content: '';
+    flex: none;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--copper);
+    box-shadow: 0 0 8px rgba(255, 180, 100, .8);
+}
+
+#altarName {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "PT Serif", Georgia, serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+}
+
+#altarShare {
+    flex: none;
+    padding: 0 13px;
+    font-size: 10px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    color: var(--muted);
+}
+
+#altarListBtn:hover, #altarShare:hover {
+    color: #ffe0b8;
+    border-color: rgba(255, 180, 100, .45);
+    background: rgba(24, 18, 12, .8);
+}
+
+#altarsCard {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: min(560px, 100%);
+    max-height: calc(100dvh - 32px);
+    padding: 28px 28px 22px;
+}
+
+#altarsList {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    overflow-y: auto;
+    min-height: 0;
+    margin: 0 0 16px;
+    padding-right: 4px;
+}
+
+.altarRow {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 14px;
+    border: 1px solid #3b2f23;
+    border-radius: 3px;
+    background: rgba(8, 6, 5, .45);
+    color: #e8cfa9;
+    text-align: left;
+    cursor: pointer;
+    transition: border-color .18s, background .18s;
+}
+
+.altarRow:hover {
+    border-color: #6f5236;
+    background: rgba(24, 18, 12, .65);
+}
+
+.altarRow.current {
+    border-color: rgba(255, 180, 100, .44);
+    background: linear-gradient(rgba(255, 170, 90, .12), rgba(255, 150, 70, .04));
+}
+
+.altarRow .aName {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-family: "PT Serif", Georgia, serif;
+    font-size: 16px;
+    line-height: 1.25;
+}
+
+.altarRow .aMeta {
+    flex: none;
+    font-size: 11px;
+    letter-spacing: .04em;
+    color: var(--muted);
+    white-space: nowrap;
+}
+
+.altarRow .aNow {
+    color: var(--copper);
+}
+
+.altarShareRow {
+    flex: none;
+    width: 34px;
+    height: 34px;
+    border: 1px solid #3b2f23;
+    border-radius: 2px;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    cursor: pointer;
+}
+
+.altarShareRow:hover {
+    color: #ffe0b8;
+    border-color: #8a6440;
+}
+
+#altarCreate {
+    display: flex;
+    gap: 8px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+}
+
+#altarNewName {
+    flex: 1;
+    min-width: 0;
+    height: 42px;
+    padding: 0 13px;
+    border: 1px solid #3b2f23;
+    border-radius: 3px;
+    background: rgba(5, 4, 3, .58);
+    color: #f7e7cb;
+    font: inherit;
+    font-size: 15px;
+    outline: none;
+}
+
+#altarNewName:focus {
+    border-color: rgba(255, 180, 100, .62);
+}
+
+#altarNewBtn {
+    flex: none;
+    height: 42px;
+    padding: 0 18px;
+    border: 1px solid #a9773f;
+    border-radius: 2px;
+    background: #43301c;
+    color: #ffe0b4;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#altarNewBtn:hover {
+    background: #4d381f;
+    border-color: #d19a55;
+}
+
+#altarNewBtn:disabled {
+    opacity: .45;
+    cursor: default;
+}
+
+@media (max-width: 760px), (max-height: 640px) {
+    #altarBar {
+        top: 12px;
+        left: 12px;
+        right: 64px;
+        max-width: none;
+    }
+
+    #altarListBtn {
+        flex: 1;
+        height: 36px;
+        padding: 0 11px;
+    }
+
+    #altarName {
+        font-size: 12px;
+    }
+
+    #altarShare {
+        height: 36px;
+        padding: 0 9px;
+        font-size: 9px;
+    }
+
+    #altarsCard {
+        padding: 22px 16px 16px;
     }
 }

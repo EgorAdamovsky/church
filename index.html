@@ -5,13 +5,20 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <meta name="theme-color" content="#08090d"/>
     <title data-str="pageTitle">Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=58"/>
+    <link rel="stylesheet" href="css/style.css?v=59"/>
 </head>
 <body>
 <div id="scene"></div>
 <button id="sound" type="button" aria-label="Звук" title="звук" data-str-aria="sound.label" data-str-title="sound.titleOn">♪</button>
 <button id="adminEntry" type="button" aria-label="Хранилище" title="хранилище" data-str-aria="admin.label" data-str-title="admin.label">⚙</button>
 <div id="tip"><span id="who"></span><span id="what"></span><span id="tipBurn"></span></div>
+
+<div id="altarBar">
+    <button id="altarListBtn" type="button" data-str-title="altars.label">
+        <span id="altarName"></span>
+    </button>
+    <button id="altarShare" type="button" data-str="altars.share">поделиться</button>
+</div>
 
 <button id="startForm" type="button">
     <span class="sfMain" data-str="start.main">оставить записку</span>
@@ -79,6 +86,18 @@
     </div>
 </div>
 
+<div id="altarsModal" hidden>
+    <div id="altarsCard" class="leather">
+        <button id="altarsClose" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
+        <div class="admTitle" data-str="altars.title">алтари</div>
+        <div id="altarsList"></div>
+        <form id="altarCreate" autocomplete="off">
+            <input id="altarNewName" maxlength="24" placeholder="имя алтаря" data-str-placeholder="altars.placeholder"/>
+            <button id="altarNewBtn" type="submit" data-str="altars.create">создать</button>
+        </form>
+    </div>
+</div>
+
 <div id="flash"></div>
 
 <div id="game" hidden>
@@ -107,11 +126,11 @@
     </div>
 </div>
 
-<script src="vendor/three.min.js?v=58"></script>
-<script src="js/strings.js?v=58"></script>
-<script src="js/gen.js?v=58"></script>
-<script src="js/audio.js?v=58"></script>
-<script src="js/game.js?v=58"></script>
-<script src="js/app.js?v=58"></script>
+<script src="vendor/three.min.js?v=59"></script>
+<script src="js/strings.js?v=59"></script>
+<script src="js/gen.js?v=59"></script>
+<script src="js/audio.js?v=59"></script>
+<script src="js/game.js?v=59"></script>
+<script src="js/app.js?v=59"></script>
 </body>
 </html>

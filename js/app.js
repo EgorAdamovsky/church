@@ -73,6 +73,37 @@
     const adminPanel = $('adminPanel');
     const admList = $('admList');
     const admStats = $('admStats');
+    const altarNameLabel = $('altarName');
+    const altarListBtn = $('altarListBtn');
+    const altarShareBtn = $('altarShare');
+    const altarsModal = $('altarsModal');
+    const altarsList = $('altarsList');
+    const altarCreate = $('altarCreate');
+    const altarNewName = $('altarNewName');
+    const altarNewBtn = $('altarNewBtn');
+
+    // алтари: общий камень один, но у каждого своё имя и свои 20 мест
+    const DEFAULT_ALTAR = 'main';
+    const ALTAR_RE = /^[a-z0-9]{6,20}$/;
+    const urlAltar = new URLSearchParams(location.search).get('altar');
+    let currentAltar = urlAltar && ALTAR_RE.test(urlAltar) ? urlAltar : DEFAULT_ALTAR;
+    let currentAltarName = S.altars.defaultName;
+
+    function altarOf(n) {
+        return n && typeof n.altar === 'string' && n.altar ? n.altar : DEFAULT_ALTAR;
+    }
+
+    function altarLink(id) {
+        const u = new URL(location.href);
+        u.search = '?altar=' + encodeURIComponent(id);
+        u.hash = '';
+        return u.toString();
+    }
+
+    function paintAltarName() {
+        altarNameLabel.textContent = currentAltarName;
+        altarNameLabel.title = currentAltarName;
+    }
 
     // ---------- духи ----------
     function getSpirits() {
@@ -2051,13 +2082,14 @@
                 const days = isFinite(raw) && raw >= MIN_DAYS && raw <= MAX_DAYS ? Math.round(raw) : BASE_DAYS;
                 return {
                     id,
+                    altar: altarOf(n),
                     name: (typeof n.name === 'string' && n.name.trim()) ? n.name.trim().slice(0, 20) : S.form.anonymous,
                     text: typeof n.text === 'string' ? n.text : '',
                     createdAt: Number(n.createdAt),
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
                     days
                 };
-            }).filter(n => n.text && isFinite(n.createdAt) && now - n.createdAt < n.days * DAY)
+            }).filter(n => n.altar === currentAltar && n.text && isFinite(n.createdAt) && now - n.createdAt < n.days * DAY)
                 .filter(n => !unclean(n.name, n.text))
                 .sort((a, b) => a.createdAt - b.createdAt);
 
@@ -2247,6 +2279,13 @@
             const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
             if (!r.ok) throw new Error('http');
             const data = (await r.json()) || {};
+            let altarNames = {};
+            try {
+                const ar = await fetch(DB + '/altars.json', {cache: 'no-store'});
+                if (ar.ok) altarNames = (await ar.json()) || {};
+            } catch (_) {
+                altarNames = {};
+            }
             const now = Date.now();
             const rows = Object.keys(data).map(id => {
                 const n = data[id] || {};
@@ -2258,6 +2297,7 @@
                 const text = typeof n.text === 'string' ? n.text : '';
                 return {
                     id, name, text, days, createdAt,
+                    altar: altarOf(n),
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
                     active: valid && now - createdAt < days * DAY,
                     remain: valid ? createdAt + days * DAY - now : 0,
@@ -2309,8 +2349,12 @@
                         ? S.format(S.admin.spot, {zone: ZONES[SPOTS[row.spot].zone].name, n: row.spot + 1})
                         : S.admin.freeSpot)
                     : S.admin.freedSpot;
-                mt.textContent = S.format(S.admin.meta, {
-                    place: place, date: admDate(row.createdAt), days: row.days
+                const altarMeta = altarNames[row.altar];
+                const altarLabel = (altarMeta && typeof altarMeta.name === 'string' && altarMeta.name.trim())
+                    ? altarMeta.name.trim().slice(0, 24)
+                    : (row.altar === DEFAULT_ALTAR ? S.altars.defaultName : row.altar);
+                mt.textContent = S.format(S.admin.metaAltar, {
+                    altar: altarLabel, place: place, date: admDate(row.createdAt), days: row.days
                 });
 
                 body.append(head, tx, mt);
@@ -2336,6 +2380,238 @@
         adminPanel.hidden = false;
         renderAdmin();
     }
+
+    // ---------- алтари ----------
+    async function resolveAltar() {
+        if (currentAltar === DEFAULT_ALTAR) {
+            try {
+                const r = await fetch(DB + '/altars/' + DEFAULT_ALTAR + '.json', {cache: 'no-store'});
+                if (r.ok) {
+                    const meta = await r.json();
+                    if (meta && typeof meta.name === 'string' && meta.name.trim()) {
+                        currentAltarName = meta.name.trim().slice(0, 24);
+                    }
+                }
+            } catch (_) {
+            }
+            return;
+        }
+        try {
+            const r = await fetch(DB + '/altars/' + encodeURIComponent(currentAltar) + '.json', {cache: 'no-store'});
+            const meta = r.ok ? await r.json() : null;
+            if (!meta || typeof meta.name !== 'string' || !meta.name.trim()) {
+                const u = new URL(location.href);
+                u.search = '';
+                history.replaceState(null, '', u.pathname + u.hash);
+                currentAltar = DEFAULT_ALTAR;
+                currentAltarName = S.altars.defaultName;
+                flash(S.altars.notFound);
+                return;
+            }
+            currentAltarName = meta.name.trim().slice(0, 24);
+        } catch (_) {
+            // без сети не выкидываем из выбранного алтаря
+            currentAltarName = S.altars.defaultName;
+        }
+    }
+
+    function altarNameOf(id, altars) {
+        if (id === DEFAULT_ALTAR) {
+            const m = altars && altars[DEFAULT_ALTAR];
+            return (m && typeof m.name === 'string' && m.name.trim())
+                ? m.name.trim().slice(0, 24)
+                : S.altars.defaultName;
+        }
+        const m = altars && altars[id];
+        return (m && typeof m.name === 'string' && m.name.trim()) ? m.name.trim().slice(0, 24) : id;
+    }
+
+    let altarsBusy = false;
+
+    async function renderAltars() {
+        if (altarsBusy) return;
+        altarsBusy = true;
+        altarsList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
+        try {
+            const [ar, nr] = await Promise.all([
+                fetch(DB + '/altars.json', {cache: 'no-store'}),
+                fetch(DB + '/notes.json', {cache: 'no-store'})
+            ]);
+            const altars = ar.ok ? ((await ar.json()) || {}) : {};
+            const notes = nr.ok ? ((await nr.json()) || {}) : {};
+            const counts = {};
+            const now = Date.now();
+            Object.keys(notes).forEach(id => {
+                const n = notes[id];
+                if (!n) return;
+                const created = Number(n.createdAt);
+                const raw = Number(n.days);
+                const days = isFinite(raw) && raw >= MIN_DAYS && raw <= MAX_DAYS ? Math.round(raw) : BASE_DAYS;
+                const text = typeof n.text === 'string' ? n.text : '';
+                const nm = typeof n.name === 'string' ? n.name : '';
+                if (!text || !isFinite(created) || now - created >= days * DAY || unclean(nm, text)) return;
+                const a = altarOf(n);
+                counts[a] = (counts[a] || 0) + 1;
+            });
+
+            const list = [{id: DEFAULT_ALTAR, createdAt: 0}];
+            Object.keys(altars).forEach(id => {
+                if (id === DEFAULT_ALTAR) return;
+                if (!ALTAR_RE.test(id)) return;
+                const m = altars[id];
+                if (!m || typeof m.name !== 'string' || !m.name.trim()) return;
+                list.push({id, createdAt: Number(m.createdAt) || 0});
+            });
+            list.sort((a, b) => {
+                if (a.id === DEFAULT_ALTAR) return -1;
+                if (b.id === DEFAULT_ALTAR) return 1;
+                return b.createdAt - a.createdAt;
+            });
+
+            altarsList.innerHTML = '';
+            list.forEach(item => {
+                const row = document.createElement('div');
+                row.className = 'altarRow' + (item.id === currentAltar ? ' current' : '');
+                row.tabIndex = 0;
+                row.setAttribute('role', 'button');
+                row.addEventListener('click', () => gotoAltar(item.id));
+                row.addEventListener('keydown', e => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        gotoAltar(item.id);
+                    }
+                });
+
+                const nm = document.createElement('div');
+                nm.className = 'aName';
+                nm.textContent = altarNameOf(item.id, altars);
+
+                const mt = document.createElement('span');
+                mt.className = 'aMeta';
+                const count = counts[item.id] || 0;
+                mt.textContent = count ? S.format(S.altars.burning, {n: count}) : S.altars.empty;
+                if (item.id === currentAltar) {
+                    const now = document.createElement('span');
+                    now.className = 'aNow';
+                    now.textContent = ' · ' + S.altars.current;
+                    mt.append(now);
+                }
+
+                const share = document.createElement('button');
+                share.type = 'button';
+                share.className = 'altarShareRow';
+                share.textContent = '↗';
+                share.title = S.altars.share;
+                share.setAttribute('aria-label', S.altars.share);
+                share.addEventListener('click', e => {
+                    e.stopPropagation();
+                    copyAltarLink(item.id);
+                });
+
+                row.append(nm, mt, share);
+                altarsList.append(row);
+            });
+        } catch (_) {
+            altarsList.innerHTML = '<div id="admEmpty">' + S.admin.loadFail + '</div>';
+        } finally {
+            altarsBusy = false;
+        }
+    }
+
+    async function copyAltarLink(id) {
+        const url = altarLink(id);
+        let copied = false;
+        try {
+            await navigator.clipboard.writeText(url);
+            copied = true;
+        } catch (_) {
+            copied = false;
+        }
+        if (!copied) {
+            // запасной путь для браузеров без clipboard api
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = url;
+                ta.setAttribute('readonly', '');
+                ta.style.cssText = 'position:fixed;top:0;left:-9999px;opacity:0';
+                document.body.appendChild(ta);
+                ta.select();
+                copied = document.execCommand('copy');
+                ta.remove();
+            } catch (_) {
+                copied = false;
+            }
+        }
+        flash(copied ? S.altars.copied : S.altars.copyFail);
+        if (!copied) {
+            try {
+                window.prompt(S.altars.copyTitle, url);
+            } catch (_) {
+            }
+        }
+        if (A.audio) A.audio.tick(0.04);
+    }
+
+    function gotoAltar(id) {
+        if (id === currentAltar) {
+            closeAltars();
+            return;
+        }
+        if (A.audio) A.audio.tick(0.05);
+        location.href = altarLink(id);
+    }
+
+    function openAltars() {
+        altarsModal.hidden = false;
+        altarNewName.value = '';
+        renderAltars();
+        if (A.audio) A.audio.tick(0.04);
+    }
+
+    function closeAltars() {
+        altarsModal.hidden = true;
+    }
+
+    function randomAltarId() {
+        const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
+        const buf = new Uint32Array(10);
+        crypto.getRandomValues(buf);
+        let id = '';
+        for (let i = 0; i < buf.length; i++) id += abc[buf[i] % abc.length];
+        return id;
+    }
+
+    altarCreate.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (altarNewBtn.disabled) return;
+        const name = altarNewName.value.trim().replace(/\s+/g, ' ').slice(0, 24);
+        if (name.length < 2) {
+            flash(S.altars.nameShort);
+            altarNewName.focus();
+            return;
+        }
+        if (unclean(name)) {
+            flash(S.altars.nameBad);
+            return;
+        }
+        altarNewBtn.disabled = true;
+        altarNewBtn.textContent = S.altars.creating;
+        try {
+            const id = randomAltarId();
+            const r = await fetch(DB + '/altars/' + id + '.json', {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, createdAt: {'.sv': 'timestamp'}})
+            });
+            if (!r.ok) throw new Error('http');
+            flash(S.altars.created);
+            gotoAltar(id);
+        } catch (_) {
+            altarNewBtn.disabled = false;
+            altarNewBtn.textContent = S.altars.create;
+            flash(S.altars.createFail);
+        }
+    });
 
     // ---------- подсказка ----------
     let activeId = null, pinUntil = 0;
@@ -2513,6 +2789,7 @@
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
+                    altar: currentAltar,
                     name, text, days: selectedDays,
                     spot: spot == null ? -1 : spot,
                     createdAt: {'.sv': 'timestamp'}
@@ -2734,6 +3011,10 @@
             closeAdminLock();
             return;
         }
+        if (!altarsModal.hidden) {
+            closeAltars();
+            return;
+        }
         if (!formModal.hidden) {
             closeForm();
             return;
@@ -2758,7 +3039,7 @@
     }, {passive: false});
 
     addEventListener('keydown', e => {
-        if (!formModal.hidden || !adminPanel.hidden || !adminLock.hidden || !$('game').hidden) return;
+        if (!formModal.hidden || !adminPanel.hidden || !adminLock.hidden || !altarsModal.hidden || !$('game').hidden) return;
         if (e.code === 'ArrowLeft') theta += 0.08;
         else if (e.code === 'ArrowRight') theta -= 0.08;
         else if (e.code === 'ArrowUp') phi = Math.max(0.26, phi - 0.06);
@@ -2795,6 +3076,13 @@
     $('closeForm').addEventListener('click', closeForm);
     formModal.addEventListener('pointerdown', e => {
         if (e.target === formModal) closeForm();
+    });
+
+    altarListBtn.addEventListener('click', openAltars);
+    $('altarsClose').addEventListener('click', closeAltars);
+    altarShareBtn.addEventListener('click', () => copyAltarLink(currentAltar));
+    altarsModal.addEventListener('pointerdown', e => {
+        if (e.target === altarsModal) closeAltars();
     });
 
     adminEntry.addEventListener('click', requestAdmin);
@@ -2927,7 +3215,11 @@
         renderer.render(scene, camera);
     }
 
-    load();
+    (async function boot() {
+        await resolveAltar();
+        paintAltarName();
+        await load();
+    })();
     setInterval(() => {
         if (!document.hidden) load();
     }, 45000);

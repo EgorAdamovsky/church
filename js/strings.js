@@ -30,6 +30,7 @@
             freedSpot: 'освобождено',
             spot: '{zone} · место #{n}',
             meta: '{place} · {date} · {days} дн.',
+            metaAltar: '{altar} · {place} · {date} · {days} дн.',
             unknownDate: 'дата неизвестна',
             lessMinute: 'меньше минуты',
             stats: 'всего {total} · горят {active} · архив {archive}',
@@ -50,6 +51,27 @@
         start: {
             main: 'ПОСЛАНИЕ',
             spirits: 'очки духов:'
+        },
+        altars: {
+            label: 'АЛТАРИ',
+            title: 'алтари',
+            share: 'поделиться',
+            copied: 'ссылка на алтарь скопирована',
+            copyFail: 'скопируй ссылку вручную',
+            copyTitle: 'ссылка на алтарь',
+            open: 'открыть',
+            current: 'сейчас',
+            burning: 'горят: {n}',
+            empty: 'пока пусто',
+            placeholder: 'имя алтаря',
+            create: 'создать',
+            creating: 'создаю…',
+            defaultName: 'первый алтарь',
+            notFound: 'алтарь не найден',
+            created: 'алтарь создан',
+            nameShort: 'имя слишком короткое',
+            nameBad: 'такое имя не подойдёт',
+            createFail: 'не удалось создать алтарь'
         },
         form: {
             title: 'записка',
