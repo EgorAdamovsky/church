@@ -34,6 +34,8 @@
             search: 'имя или текст',
             group: 'горят {active} · всего {total} · занято {taken}/{spots}',
             noMatch: 'ничего не найдено',
+            refresh: 'обновить',
+            refreshing: 'обновляю…',
             unknownDate: 'дата неизвестна',
             lessMinute: 'меньше минуты',
             stats: 'всего {total} · горят {active} · архив {archive}',

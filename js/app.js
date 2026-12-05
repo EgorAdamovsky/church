@@ -2346,8 +2346,13 @@
             const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             removeCandle(id);
+            // убираем строку из уже загруженного списка: без перезапроса и без прыжка наверх
+            if (admCache) {
+                admCache.rows = admCache.rows.filter(n => n.id !== id);
+                paintStats();
+                paintAdmin();
+            }
             flash(S.admin.flash.deleted);
-            renderAdmin();
         } catch (_) {
             btn.disabled = false;
             btn.textContent = S.admin.delete;
@@ -2359,6 +2364,7 @@
 
     const admFilters = $('admFilters');
     const admSearch = $('admSearch');
+    const admRefresh = $('admRefresh');
 
     let admFilter = 'all';
     let admQuery = '';
@@ -2420,10 +2426,22 @@
         return wrap;
     }
 
-    // рисует уже загруженные записи, поэтому фильтр и поиск не дёргают базу
+    function paintStats() {
+        if (!admCache) return;
+        const rows = admCache.rows;
+        const active = rows.filter(r => r.active).length;
+        const hidden = rows.filter(r => r.hidden).length;
+        admStats.textContent = S.format(S.admin.stats, {
+            total: rows.length, active: active, archive: rows.length - active
+        }) + (hidden ? S.format(S.admin.statsHidden, {hidden: hidden}) : '');
+    }
+
+    // рисует уже загруженные записи: фильтр и поиск не дёргают базу,
+    // а удаление не сбрасывает прокрутку наверх
     function paintAdmin() {
         if (!admCache) return;
         const rows = admCache.rows, altarNames = admCache.altarNames;
+        const top = admList.scrollTop;
         const q = admQuery.trim().toLowerCase().replace(/ё/g, 'е');
         const shown = rows.filter(row => {
             if (admFilter === 'active' && !row.active) return false;
@@ -2488,13 +2506,18 @@
             group.append(head, body);
             admList.append(group);
         });
+
+        admList.scrollTop = Math.min(top, admList.scrollHeight);
     }
 
     async function renderAdmin() {
         if (adminBusy) return;
         adminBusy = true;
         resetArmed();
-        admList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
+        const first = !admCache;
+        admRefresh.disabled = true;
+        admRefresh.textContent = S.admin.refreshing;
+        if (first) admList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
         try {
             const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
             if (!r.ok) throw new Error('http');
@@ -2525,21 +2548,20 @@
                 };
             }).sort((a, b) => (Number(b.active) - Number(a.active)) || (b.createdAt - a.createdAt));
 
-            const activeCount = rows.filter(x => x.active).length;
-            const hiddenCount = rows.filter(x => x.hidden).length;
-            admStats.textContent = S.format(S.admin.stats, {
-                total: rows.length,
-                active: activeCount,
-                archive: rows.length - activeCount
-            }) + (hiddenCount ? S.format(S.admin.statsHidden, {hidden: hiddenCount}) : '');
-
             admCache = {rows, altarNames};
+            paintStats();
             paintAdmin();
         } catch (_) {
-            admCache = null;
-            admList.innerHTML = '<div id="admEmpty">' + S.admin.loadFail + '</div>';
+            if (first) {
+                admCache = null;
+                admList.innerHTML = '<div id="admEmpty">' + S.admin.loadFail + '</div>';
+            } else {
+                flash(S.admin.loadFail);
+            }
         } finally {
             adminBusy = false;
+            admRefresh.disabled = false;
+            admRefresh.textContent = S.admin.refresh;
         }
     }
 
@@ -2552,12 +2574,21 @@
             b.classList.toggle('on', on);
             b.setAttribute('aria-pressed', on ? 'true' : 'false');
         });
+        admList.scrollTop = 0;
         paintAdmin();
     });
 
     admSearch.addEventListener('input', () => {
         admQuery = admSearch.value;
+        admList.scrollTop = 0;
         paintAdmin();
+    });
+
+    admRefresh.addEventListener('click', () => renderAdmin());
+
+    // клик по затемнению закрывает панель, как в остальных модалках
+    adminPanel.addEventListener('pointerdown', e => {
+        if (e.target === adminPanel) closeAdminPanel();
     });
 
     function openAdminPanel() {

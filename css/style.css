@@ -871,9 +871,17 @@ body::after {
     flex-direction: column;
 }
 
+.admHeadRow {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 20px;
+}
+
 .admTitle {
     font-family: "PT Serif", Georgia, serif;
-    margin-bottom: 20px;
     font-size: 19px;
     letter-spacing: .16em;
     text-transform: uppercase;
@@ -881,10 +889,8 @@ body::after {
 }
 
 #adminLockClose, #adminClose, #altarsClose {
-    position: absolute;
-    top: 10px;
-    right: 14px;
-    z-index: 3;
+    /* в одной строке с заголовком: центрируется по его строке на любом экране */
+    flex: 0 0 auto;
     width: 32px;
     height: 32px;
     border: 0;
@@ -1022,6 +1028,32 @@ body::after {
     border-color: rgba(255, 180, 100, .45);
 }
 
+#admRefresh {
+    flex: 0 0 auto;
+    padding: 7px 12px;
+    border: 1px solid #3b2f23;
+    border-radius: 2px;
+    background: rgba(9, 7, 5, .55);
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: color .15s, border-color .15s;
+}
+
+#admRefresh:hover {
+    color: #ffe0b8;
+    border-color: rgba(255, 180, 100, .45);
+}
+
+#admRefresh[disabled] {
+    opacity: .55;
+    cursor: default;
+}
+
 .admGroup {
     border: 1px solid #352a1e;
     background: rgba(8, 6, 4, .5);
@@ -1065,6 +1097,17 @@ body::after {
     overflow-y: auto;
     min-height: 0;
     padding-right: 5px;
+    scrollbar-width: thin;
+    scrollbar-color: #4a3a28 transparent;
+}
+
+#admList::-webkit-scrollbar {
+    width: 7px;
+}
+
+#admList::-webkit-scrollbar-thumb {
+    border-radius: 4px;
+    background: #4a3a28;
 }
 
 .admRow {
