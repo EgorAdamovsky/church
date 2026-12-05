@@ -1614,7 +1614,6 @@
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
-        window._forestMesh = mesh;
     })();
 
     // ---------- подлесок: кусты, папоротники, поваленные стволы ----------
