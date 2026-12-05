@@ -10,3 +10,6 @@ tools/__pycache__/
 # локальные/служебные файлы
 REQUIREMENTS.md
 _phonetest.html
+
+# отладочные скриншоты
+docs/dbg*.png
