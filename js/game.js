@@ -382,19 +382,24 @@
     function hitRune(idx, now) {
         const r = runes.splice(idx, 1)[0];
         const p = SLOTS[r.slot];
-        combo++;
-        if (combo > best) {
-            best = combo;
-            try {
-                localStorage.setItem('altar.bestCombo', String(best));
-            } catch (_) {
-            }
-        }
         // ритм: попадание в такт видно и слышно, а не только в скрытом бонусе
         const beatPhase = (((now - beatBase) % BEAT) + BEAT) % BEAT;
         const off = beatPhase > BEAT / 2 ? beatPhase - BEAT : beatPhase;
         const beatDist = Math.abs(off - JUDGE_LAG);
         const rhythmBonus = beatDist <= RHYTHM_PERFECT ? 2 : (beatDist <= RHYTHM_GOOD ? 1 : 0);
+        // удар не в такт сбрасывает серию: цепочка прерывается, очко за руну даётся
+        if (rhythmBonus === 0) {
+            combo = 0;
+        } else {
+            combo++;
+            if (combo > best) {
+                best = combo;
+                try {
+                    localStorage.setItem('altar.bestCombo', String(best));
+                } catch (_) {
+                }
+            }
+        }
         // награда скупая: очко за руну, два за крупную, по одному сверху
         // за попадание в такт и за серию от шестнадцати без промаха —
         // алтарь вождей должен оставаться элитным
@@ -430,7 +435,7 @@
         if (A.audio) {
             A.audio.strike((r.big ? 1.25 : 1) + Math.min(0.35, combo * 0.02), r.big);
             if (A.audio.rhythm) A.audio.rhythm(rhythmBonus);
-            if (combo % 6 === 0) A.audio.rattle(0.08);
+            if (combo > 0 && combo % 6 === 0) A.audio.rattle(0.08);
             // живая флейта поверх трека спорила с его мелодией — её ведёт сам трек
         }
         paintStats();
@@ -511,7 +516,6 @@
         g.clearRect(0, 0, W, H);
         const bp = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
         drawSky(now);
-        drawRidge();
         drawTotem(W * (portrait ? 0.048 : TOTEM_L), portrait ? 0.68 : 0.86, now);
         drawTotem(W * (portrait ? 0.952 : TOTEM_R), portrait ? 0.62 : 0.78, now);
         drawFloor(now, bp);
