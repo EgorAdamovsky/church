@@ -367,8 +367,8 @@
   function gamePhase() {
     if (!ctx || !enabled || !gameLoop || !gameAt) return null;
     const lat = ctx.outputLatency || ctx.baseLatency || 0;
-    const pos = ctx.currentTime - lat - gameAt;
-    if (pos < 0) return null;
+    let pos = ctx.currentTime - lat - gameAt;
+    if (pos < 0) pos = 0;            // трек ещё не зазвучал — стоим на первом ударе
     return (pos % gameLoop) * 1000;
   }
 

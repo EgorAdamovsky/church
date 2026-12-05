@@ -83,6 +83,11 @@
     function syncBeat() {
         if (A.audio && A.audio.startGameTrack) A.audio.startGameTrack();
         beatBase = performance.now();
+        // если трек уже звучит — сразу ставим фазу по нему, а не ждём подтяжки
+        if (A.audio && A.audio.gamePhase) {
+            const ph = A.audio.gamePhase();
+            if (ph != null) beatBase -= ph % BEAT;
+        }
         lastBeat = -1;
     }
 
@@ -446,8 +451,9 @@
         const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
         lastFrame = now;
 
-        // часы держатся за сам трек: петля и задержка вывода учтены, иначе
-        // бубен в треке и бубен под руны расходятся внахлёст
+        // часы держатся за сам трек, но подтягиваются понемногу: сдвиг начала
+        // отсчёта на всю ошибку сразу перебрасывал счёт такта через границу
+        // туда-сюда, и шаман молотил в бубен каждую кадру
         if (A.audio && A.audio.gamePhase) {
             const ph = A.audio.gamePhase();
             if (ph != null) {
@@ -456,12 +462,14 @@
                 let d = want - cur;
                 if (d > BEAT / 2) d -= BEAT;
                 else if (d < -BEAT / 2) d += BEAT;
-                beatBase += d;
+                // до первого удара забега можно прыгнуть сразу, потом — понемногу
+                if (Math.abs(d) > 2) beatBase += lastBeat < 0 ? d : Math.max(-8, Math.min(8, d));
             }
         }
 
+        // такт только идёт вперёд: повторный удар на том же такте — уже баг
         const bi = Math.floor((now - beatBase) / BEAT);
-        if (bi !== lastBeat) {
+        if (bi > lastBeat) {
             lastBeat = bi;
             if (mode === 'play') {
                 if (A.audio && A.audio.pulse) A.audio.pulse(bi, combo);
