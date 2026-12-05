@@ -962,6 +962,102 @@ body::after {
     white-space: nowrap;
 }
 
+#admTools {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 10px;
+    margin-bottom: 12px;
+}
+
+#admFilters {
+    display: flex;
+    flex: 0 0 auto;
+    border: 1px solid #3b2f23;
+    border-radius: 2px;
+    overflow: hidden;
+}
+
+#admFilters button {
+    padding: 7px 12px;
+    border: 0;
+    border-right: 1px solid #3b2f23;
+    background: rgba(9, 7, 5, .55);
+    color: var(--muted);
+    font: inherit;
+    font-size: 11px;
+    letter-spacing: .1em;
+    text-transform: uppercase;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+}
+
+#admFilters button:last-child {
+    border-right: 0;
+}
+
+#admFilters button:hover {
+    color: #ffe0b8;
+}
+
+#admFilters button.on {
+    background: rgba(255, 180, 100, .14);
+    color: #ffd7a8;
+}
+
+#admSearch {
+    flex: 1 1 180px;
+    min-width: 0;
+    padding: 7px 11px;
+    border: 1px solid #3b2f23;
+    border-radius: 2px;
+    background: rgba(9, 7, 5, .55);
+    color: #f5e3c4;
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+}
+
+#admSearch:focus {
+    border-color: rgba(255, 180, 100, .45);
+}
+
+.admGroup {
+    border: 1px solid #352a1e;
+    background: rgba(8, 6, 4, .5);
+}
+
+.admGroupHead {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    padding: 10px 15px;
+    border-bottom: 1px solid #352a1e;
+    background: rgba(255, 180, 100, .035);
+}
+
+.admGroupName {
+    color: #ffd19a;
+    font-size: 12px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+    overflow-wrap: anywhere;
+}
+
+.admGroupMeta {
+    color: var(--dim);
+    font-size: 11px;
+    letter-spacing: .04em;
+    white-space: nowrap;
+}
+
+.admGroupBody {
+    display: flex;
+    flex-direction: column;
+}
+
 #admList {
     display: flex;
     flex-direction: column;
@@ -976,8 +1072,11 @@ body::after {
     align-items: center;
     gap: 14px;
     padding: 13px 15px;
-    border: 1px solid #352a1e;
-    background: rgba(8, 6, 4, .6);
+    border-top: 1px solid rgba(53, 42, 30, .55);
+}
+
+.admRow:first-child {
+    border-top: 0;
 }
 
 .admRow.arch {

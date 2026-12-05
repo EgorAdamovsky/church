@@ -2355,6 +2355,141 @@
         }
     }
 
+    // ---------- хранилище: менеджер по алтарям ----------
+
+    const admFilters = $('admFilters');
+    const admSearch = $('admSearch');
+
+    let admFilter = 'all';
+    let admQuery = '';
+    let admCache = null;
+
+    function admAltarLabel(id, names) {
+        const meta = names && names[id];
+        const name = meta && typeof meta.name === 'string' ? meta.name.trim().slice(0, 24) : '';
+        if (name) return name;
+        return id === DEFAULT_ALTAR ? S.altars.defaultName : id;
+    }
+
+    function admPlace(row) {
+        if (!row.active) return S.admin.freedSpot;
+        if (row.spot >= 0 && SPOTS[row.spot]) {
+            return S.format(S.admin.spot, {zone: ZONES[SPOTS[row.spot].zone].name, n: row.spot + 1});
+        }
+        return S.admin.freeSpot;
+    }
+
+    function admRowEl(row) {
+        const wrap = document.createElement('div');
+        wrap.className = 'admRow' + (row.active ? '' : ' arch');
+
+        const body = document.createElement('div');
+        body.className = 'admBody';
+
+        const head = document.createElement('div');
+        head.className = 'admHead';
+        const nm = document.createElement('b');
+        nm.className = 'admName';
+        nm.textContent = row.hidden ? S.admin.hiddenName : row.name;
+        const st = document.createElement('span');
+        st.className = 'admState';
+        st.textContent = row.active
+            ? S.format(S.admin.active, {left: admLeft(row.remain)})
+            : S.admin.archived;
+        head.append(nm, st);
+
+        const tx = document.createElement('div');
+        tx.className = 'admText';
+        tx.textContent = row.hidden ? S.admin.hiddenText : (row.text || '—');
+
+        const mt = document.createElement('div');
+        mt.className = 'admMeta';
+        mt.textContent = S.format(S.admin.meta, {
+            place: admPlace(row), date: admDate(row.createdAt), days: row.days
+        });
+
+        body.append(head, tx, mt);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'admDel';
+        del.textContent = S.admin.delete;
+        del.addEventListener('click', () => armDelete(row.id, del));
+
+        wrap.append(body, del);
+        return wrap;
+    }
+
+    // рисует уже загруженные записи, поэтому фильтр и поиск не дёргают базу
+    function paintAdmin() {
+        if (!admCache) return;
+        const rows = admCache.rows, altarNames = admCache.altarNames;
+        const q = admQuery.trim().toLowerCase().replace(/ё/g, 'е');
+        const shown = rows.filter(row => {
+            if (admFilter === 'active' && !row.active) return false;
+            if (admFilter === 'archive' && row.active) return false;
+            if (!q) return true;
+            return (row.name + ' ' + row.text).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
+        });
+
+        admList.innerHTML = '';
+        if (!shown.length) {
+            const d = document.createElement('div');
+            d.id = 'admEmpty';
+            d.textContent = rows.length ? S.admin.noMatch : S.admin.empty;
+            admList.append(d);
+            return;
+        }
+
+        const groups = new Map();
+        shown.forEach(row => {
+            if (!groups.has(row.altar)) groups.set(row.altar, []);
+            groups.get(row.altar).push(row);
+        });
+
+        // сверху алтари с горящими свечками, потом по количеству записей
+        const order = Array.from(groups.keys()).sort((x, y) => {
+            const gx = groups.get(x), gy = groups.get(y);
+            const ax = gx.filter(r => r.active).length;
+            const ay = gy.filter(r => r.active).length;
+            if (ax !== ay) return ay - ax;
+            if (gx.length !== gy.length) return gy.length - gx.length;
+            return admAltarLabel(x, altarNames).localeCompare(admAltarLabel(y, altarNames), 'ru');
+        });
+
+        order.forEach(id => {
+            const items = groups.get(id).slice().sort((a, b) =>
+                (Number(b.active) - Number(a.active))
+                || (a.active ? a.spot - b.spot : 0)
+                || ((b.createdAt || 0) - (a.createdAt || 0))
+            );
+            const active = items.filter(r => r.active).length;
+            const taken = items.filter(r => r.active && r.spot >= 0).length;
+
+            const group = document.createElement('section');
+            group.className = 'admGroup';
+
+            const head = document.createElement('header');
+            head.className = 'admGroupHead';
+            const gname = document.createElement('b');
+            gname.className = 'admGroupName';
+            gname.textContent = admAltarLabel(id, altarNames);
+            const gmeta = document.createElement('span');
+            gmeta.className = 'admGroupMeta';
+            gmeta.textContent = S.format(S.admin.group, {
+                active: active, total: items.length, taken: taken, spots: SPOTS.length
+            });
+            head.append(gname, gmeta);
+
+            const body = document.createElement('div');
+            body.className = 'admGroupBody';
+            items.forEach(row => body.append(admRowEl(row)));
+
+            group.append(head, body);
+            admList.append(group);
+        });
+    }
+
     async function renderAdmin() {
         if (adminBusy) return;
         adminBusy = true;
@@ -2398,67 +2533,32 @@
                 archive: rows.length - activeCount
             }) + (hiddenCount ? S.format(S.admin.statsHidden, {hidden: hiddenCount}) : '');
 
-            admList.innerHTML = '';
-            if (!rows.length) {
-                admList.innerHTML = '<div id="admEmpty">' + S.admin.empty + '</div>';
-                return;
-            }
-
-            rows.forEach(row => {
-                const wrap = document.createElement('div');
-                wrap.className = 'admRow' + (row.active ? '' : ' arch');
-
-                const body = document.createElement('div');
-                body.className = 'admBody';
-
-                const head = document.createElement('div');
-                head.className = 'admHead';
-                const nm = document.createElement('b');
-                nm.className = 'admName';
-                nm.textContent = row.hidden ? S.admin.hiddenName : row.name;
-                const st = document.createElement('span');
-                st.className = 'admState';
-                st.textContent = row.active
-                    ? S.format(S.admin.active, {left: admLeft(row.remain)})
-                    : S.admin.archived;
-                head.append(nm, st);
-
-                const tx = document.createElement('div');
-                tx.className = 'admText';
-                tx.textContent = row.hidden ? S.admin.hiddenText : (row.text || '—');
-
-                const mt = document.createElement('div');
-                mt.className = 'admMeta';
-                const place = row.active
-                    ? (row.spot >= 0 && SPOTS[row.spot]
-                        ? S.format(S.admin.spot, {zone: ZONES[SPOTS[row.spot].zone].name, n: row.spot + 1})
-                        : S.admin.freeSpot)
-                    : S.admin.freedSpot;
-                const altarMeta = altarNames[row.altar];
-                const altarLabel = (altarMeta && typeof altarMeta.name === 'string' && altarMeta.name.trim())
-                    ? altarMeta.name.trim().slice(0, 24)
-                    : (row.altar === DEFAULT_ALTAR ? S.altars.defaultName : row.altar);
-                mt.textContent = S.format(S.admin.metaAltar, {
-                    altar: altarLabel, place: place, date: admDate(row.createdAt), days: row.days
-                });
-
-                body.append(head, tx, mt);
-
-                const del = document.createElement('button');
-                del.type = 'button';
-                del.className = 'admDel';
-                del.textContent = S.admin.delete;
-                del.addEventListener('click', () => armDelete(row.id, del));
-
-                wrap.append(body, del);
-                admList.append(wrap);
-            });
+            admCache = {rows, altarNames};
+            paintAdmin();
         } catch (_) {
+            admCache = null;
             admList.innerHTML = '<div id="admEmpty">' + S.admin.loadFail + '</div>';
         } finally {
             adminBusy = false;
         }
     }
+
+    admFilters.addEventListener('click', e => {
+        const btn = e.target.closest('button[data-filter]');
+        if (!btn) return;
+        admFilter = btn.getAttribute('data-filter');
+        admFilters.querySelectorAll('button').forEach(b => {
+            const on = b === btn;
+            b.classList.toggle('on', on);
+            b.setAttribute('aria-pressed', on ? 'true' : 'false');
+        });
+        paintAdmin();
+    });
+
+    admSearch.addEventListener('input', () => {
+        admQuery = admSearch.value;
+        paintAdmin();
+    });
 
     function openAdminPanel() {
         adminLock.hidden = true;

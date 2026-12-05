@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <meta name="theme-color" content="#08090d"/>
     <title data-str="pageTitle">Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=127"/>
+    <link rel="stylesheet" href="css/style.css?v=128"/>
 </head>
 <body>
 <div id="scene"></div>
@@ -87,6 +87,14 @@
             <div id="admStats"></div>
             <button id="adminLogout" type="button" data-str="admin.logout">закрыть доступ</button>
         </div>
+        <div id="admTools">
+            <div id="admFilters" role="group">
+                <button type="button" data-filter="all" class="on" aria-pressed="true" data-str="admin.filters.all">все</button>
+                <button type="button" data-filter="active" aria-pressed="false" data-str="admin.filters.active">горят</button>
+                <button type="button" data-filter="archive" aria-pressed="false" data-str="admin.filters.archive">архив</button>
+            </div>
+            <input id="admSearch" type="search" maxlength="60" autocomplete="off" placeholder="имя или текст" data-str-placeholder="admin.search"/>
+        </div>
         <div id="admList"></div>
     </div>
 </div>
@@ -142,6 +150,6 @@
     <script src="js/gen.js?v=116"></script>
 <script src="js/audio.js?v=113"></script>
     <script src="js/game.js?v=120"></script>
-<script src="js/app.js?v=118"></script>
+    <script src="js/app.js?v=119"></script>
 </body>
 </html>
