@@ -82,6 +82,33 @@
     return t;
   };
 
+  // хвоя: множество мелких иголок — тёмные штрихи на светлом фоне
+  A.needleTexture = function () {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    // светлый фон — основа листвы
+    ctx.fillStyle = '#b8c4a0';
+    ctx.fillRect(0, 0, size, size);
+    // мелкие тёмные иголки
+    const rr = A.mulberry32(777);
+    ctx.strokeStyle = 'rgba(20, 40, 24, 0.85)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 1400; i++) {
+      const x = rr() * size, y = rr() * size;
+      const a = rr() * Math.PI;
+      const len = 4 + rr() * 6;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(a) * len, y + Math.sin(a) * len);
+      ctx.stroke();
+    }
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  };
+
   // шероховатая кора/листва: нейтральный шум, чтобы узор лёг поверх цветов вершин
   A.barkTexture = function () {
     const size = 128;
@@ -108,7 +135,8 @@
     glow: A.radialTexture([[0, 'rgba(255,236,190,1)'], [0.2, 'rgba(255,166,80,.72)'], [1, 'rgba(255,110,30,0)']]),
     ember: A.radialTexture([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,190,120,.55)'], [1, 'rgba(255,140,60,0)']]),
     mist: A.radialTexture([[0, 'rgba(150,168,190,.5)'], [0.5, 'rgba(110,128,150,.18)'], [1, 'rgba(80,95,115,0)']]),
-    bark: A.barkTexture()
+    bark: A.barkTexture(),
+    needle: A.needleTexture()
   };
   A.tex.flame = A.flameTexture();
 
