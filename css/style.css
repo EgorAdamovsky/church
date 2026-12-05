@@ -1519,7 +1519,7 @@ body::after {
     max-width: calc(100vw - 92px);
 }
 
-#altarListBtn, #altarShare {
+#altarListBtn, #altarShare, #feedbackBtn {
     height: 40px;
     border: 1px solid rgba(242, 234, 217, .14);
     border-radius: 3px;
@@ -1534,6 +1534,8 @@ body::after {
 #altarListBtn {
     display: flex;
     align-items: center;
+    min-width: 0;
+    overflow: hidden;
     gap: 10px;
     min-width: 0;
     padding: 0 14px;
@@ -1560,7 +1562,7 @@ body::after {
     text-transform: uppercase;
 }
 
-#altarShare {
+#altarShare, #feedbackBtn {
     flex: none;
     padding: 0 13px;
     font-size: 10px;
@@ -1569,7 +1571,7 @@ body::after {
     color: var(--muted);
 }
 
-#altarListBtn:hover, #altarShare:hover {
+#altarListBtn:hover, #altarShare:hover, #feedbackBtn:hover {
     color: #ffe0b8;
     border-color: rgba(255, 180, 100, .45);
     background: rgba(24, 18, 12, .8);
@@ -1727,7 +1729,7 @@ body::after {
         font-size: 12px;
     }
 
-    #altarShare {
+    #altarShare, #feedbackBtn {
         height: 36px;
         padding: 0 9px;
         font-size: 9px;

@@ -480,12 +480,10 @@
             if (mode === 'play') {
                 if (A.audio && A.audio.pulse) A.audio.pulse(bi, combo);
                 const el = (now - startedAt) / 1000;
-                // руны рождаются ровно на удар бубна; к середине забега — чаще
-                const every = el < 20 ? 3 : 2;
-                if (bi % every === 0) {
-                    ignite(now);
-                    if (el > 40 && Math.random() < 0.35) ignite(now);
-                }
+                // руны рождаются ровно на удар бубна: сначала через удар,
+                // потом на каждый удар — рун на экране заметно больше
+                const every = el < 20 ? 2 : 1;
+                if (bi % every === 0) ignite(now);
             }
         }
 
