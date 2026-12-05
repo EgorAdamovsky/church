@@ -259,11 +259,13 @@
         src.loop = true;
         src.connect(gain);
         src.start();
-        nodes[key] = {gain, src, buffer: buf};
-        // сразу ставим громкость без долгого фейда
-        gain.gain.cancelScheduledValues(ctx.currentTime);
-        gain.gain.setValueAtTime(key === musicTarget && enabled ? MUSIC[key].gain : 0.0001, ctx.currentTime);
-        applyMix(true);
+                 nodes[key] = {gain, src, buffer: buf};
+         // трек загрузился успешно — синтетический запасной цикл больше не нужен
+         if (loopTimer) { clearInterval(loopTimer); loopTimer = null; }
+         // сразу ставим громкость без долгого фейда
+         gain.gain.cancelScheduledValues(ctx.currentTime);
+         gain.gain.setValueAtTime(key === musicTarget && enabled ? MUSIC[key].gain : 0.0001, ctx.currentTime);
+         applyMix(true);
       })
       .catch(() => {
         track.failed = true;
@@ -274,7 +276,7 @@
       });
   }
 
-  function applyMix(immediate, fast) {
+     function applyMix(immediate, fast) {
     if (!ctx) return;
     Object.keys(MUSIC).forEach(key => {
       const n = nodes[key];
@@ -395,10 +397,10 @@
     return enabled;
   }
 
-  A.audio = {
-    start, toggle,
-    get enabled() { return enabled; },
-    get ready() { return started; },
+     A.audio = {
+     start, toggle,
+     get enabled() { return enabled; },
+     get ready() { return started; },
     drum, rattle, tick, flute, pulse, strike, missHit, rhythm, gamePhase,
     startGameTrack, clock,
     gameMode(on) {
@@ -416,6 +418,16 @@
         if (n) {
           n.gain.gain.cancelScheduledValues(ctx.currentTime);
           n.gain.gain.setValueAtTime(MUSIC.drums.gain, ctx.currentTime);
+        }
+      } else {
+        // игра закрыта: полностью глушим и останавливаем барабанный трек,
+        // чтобы он не продолжал звучать на алтаре
+        const n = nodes.drums;
+        if (n) {
+          try { if (n.src) n.src.stop(); } catch (e) {}
+          n.src = null;
+          n.gain.gain.cancelScheduledValues(ctx.currentTime);
+          n.gain.gain.setValueAtTime(0.0001, ctx.currentTime);
         }
       }
     },
