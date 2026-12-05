@@ -1607,8 +1607,7 @@
         geo.computeVertexNormals();
         const mesh = new THREE.Mesh(geo, surfaceMat({
             vertexColors: true, roughness: 1, metalness: 0,
-            side: THREE.DoubleSide, map: A.tex.bark,
-            bumpMap: A.tex.bark, bumpScale: 1.2
+            side: THREE.DoubleSide
         }));
         mesh.frustumCulled = true;
         mesh.castShadow = true;
