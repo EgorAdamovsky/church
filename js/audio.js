@@ -8,10 +8,11 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3?v=9', gain: 1.0, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3?v=10', gain: 1.0, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';
+  let gameAt = 0, gameLoop = 0;
 
   function makeCtx() {
     if (ctx) {
@@ -350,11 +351,25 @@
     src.buffer = n.buffer;
     src.loop = true;
     src.connect(n.gain);
-    src.start();
+    // старт с запасом: позиция источника известна точно, а не «примерно сейчас»
+    const at = ctx.currentTime + 0.03;
+    src.start(at);
+    gameAt = at;
+    gameLoop = n.buffer.duration || 0;
     n.src = src;
     // сразу ставим громкость, без долгого фейда
     n.gain.gain.cancelScheduledValues(ctx.currentTime);
     n.gain.gain.setValueAtTime(MUSIC.drums.gain, ctx.currentTime);
+  }
+
+  // где сейчас игровой трек внутри своей петли, с поправкой на задержку вывода:
+  // руны и оценка такта должны совпадать с тем ударом, который слышно
+  function gamePhase() {
+    if (!ctx || !enabled || !gameLoop || !gameAt) return null;
+    const lat = ctx.outputLatency || ctx.baseLatency || 0;
+    const pos = ctx.currentTime - lat - gameAt;
+    if (pos < 0) return null;
+    return (pos % gameLoop) * 1000;
   }
 
   function clock() {
@@ -387,7 +402,7 @@
     start, toggle,
     get enabled() { return enabled; },
     get ready() { return started; },
-    drum, rattle, tick, flute, pulse, strike, missHit, rhythm,
+    drum, rattle, tick, flute, pulse, strike, missHit, rhythm, gamePhase,
     startGameTrack, clock,
     gameMode(on) {
       loopPaused = !!on;

@@ -446,6 +446,20 @@
         const dt = lastFrame ? Math.min(48, now - lastFrame) : 16;
         lastFrame = now;
 
+        // часы держатся за сам трек: петля и задержка вывода учтены, иначе
+        // бубен в треке и бубен под руны расходятся внахлёст
+        if (A.audio && A.audio.gamePhase) {
+            const ph = A.audio.gamePhase();
+            if (ph != null) {
+                const want = ph % BEAT;
+                const cur = (((now - beatBase) % BEAT) + BEAT) % BEAT;
+                let d = want - cur;
+                if (d > BEAT / 2) d -= BEAT;
+                else if (d < -BEAT / 2) d += BEAT;
+                beatBase += d;
+            }
+        }
+
         const bi = Math.floor((now - beatBase) / BEAT);
         if (bi !== lastBeat) {
             lastBeat = bi;

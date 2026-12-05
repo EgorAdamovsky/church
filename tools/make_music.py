@@ -378,14 +378,23 @@ def main():
     print('ritual-path.mp3  %.1fs  %d KB  rms %.3f' % (path.size / SR, size // 1024,
                                                       float(np.sqrt(np.mean(path ** 2)))))
 
+    # трек игры — целое число тактов (34 × 4 удара по 0.6 с), иначе петля
+    # сдвигает сетку на неполный удар и бубен уезжает от рун;
+    # фейдов на краях нет: хвост затухания переносится в начало
+    beat = 60.0 / 100
+    seconds = 34 * 4 * beat
+    tail = 2.5
     game = render_track(
-        seconds=88.0, seed=29, tempo=100,
-        drum_map=drum_map_game(100), melody=melody_game(100, 88.0),
+        seconds=seconds + tail, seed=29, tempo=100,
+        drum_map=drum_map_game(100), melody=melody_game(100, seconds),
         drum_level=1.2, flute_level=0.85, wind_level=0.4, drone_level=0.6, rattle_level=1.2
     )
-    fade = int(2.5 * SR)
-    game[:fade] *= np.linspace(0, 1, fade)
-    game[-fade:] *= np.linspace(1, 0, fade)
+    n = int(seconds * SR)
+    wrap = int(tail * SR)
+    over = game[:wrap].copy()
+    game = game[:n].copy()
+    game[:wrap] += over
+    game = np.clip(game, -1.0, 1.0)
     size = write_mp3(os.path.join(OUT, 'ritual-drums.mp3'), game)
     print('ritual-drums.mp3 %.1fs  %d KB  rms %.3f' % (game.size / SR, size // 1024,
                                                        float(np.sqrt(np.mean(game ** 2)))))
