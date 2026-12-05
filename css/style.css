@@ -726,7 +726,9 @@ body::after {
     width: auto;
     height: auto;
     max-width: 100%;
-    max-height: calc(100dvh - 150px);
+    /* не магические 150 px, а реальная высота сцены: горизонтальный телефон
+       иначе получает игру в 240 px при сцене в 310 */
+    max-height: 100%;
     margin: 0 auto;
     touch-action: none;
     cursor: crosshair;
