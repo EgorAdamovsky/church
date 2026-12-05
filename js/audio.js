@@ -8,7 +8,7 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3?v=13', gain: 1.0, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3?v=13', gain: 0.65, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';

@@ -374,6 +374,8 @@
             shake = Math.min(shake, 2);
             showJudge('whiff', now);
             if (A.audio) A.audio.missHit();
+            combo = 0;
+            paintStats();
             return;
         }
         hitRune(idx, now);
