@@ -139,6 +139,15 @@ body::after {
     transform: translateX(-50%) translateY(0);
 }
 
+/* две половины одной ширины: разделитель стоит ровно по центру кнопки */
+#startForm .sfRow {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    /* без max-content fr-дорожки в сжимаемом контейнере остаются по содержимому
+       (99 и 121 px), и разделитель уезжает влево */
+    width: max-content;
+}
+
 #startForm .sfMain {
     /* ячейка растянута по высоте соседней — текст центрируем в ней, а не сверху */
     display: flex;
