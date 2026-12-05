@@ -118,6 +118,8 @@ body::after {
     display: flex;
     align-items: stretch;
     gap: 0;
+    /* высота не должна зависеть от кегля подписи счётчика */
+    min-height: 54px;
     padding: 0;
     border: 1px solid rgba(255, 180, 100, .36);
     border-radius: 3px;
@@ -177,12 +179,15 @@ body::after {
 }
 
 #startForm b {
+    /* число того же кегля, что подпись: одна строка и один уровень */
     display: inline-block;
     min-width: 1em;
     margin-left: 5px;
     color: var(--copper);
-    font-size: 16px;
+    font-size: inherit;
+    font-weight: 700;
     letter-spacing: 0;
+    font-variant-numeric: tabular-nums;
 }
 
 /* ---------------------------------------------------------------- подсказка */
@@ -365,9 +370,11 @@ body::after {
 }
 
 #formBalance b {
+    /* та же пара «подпись — число», тот же кегель, что у подписи */
     margin-right: 3px;
     color: #ffc07a;
-    font-size: 16px;
+    font-size: inherit;
+    font-weight: 700;
     font-variant-numeric: tabular-nums;
 }
 
@@ -1138,6 +1145,7 @@ body::after {
 
     #startForm {
         bottom: calc(16px + env(safe-area-inset-bottom));
+        min-height: 48px;
     }
 
     #startForm .sfMain {
@@ -1147,7 +1155,7 @@ body::after {
 
     #startForm .count {
         padding: 12px 14px;
-        font-size: 10px;
+        font-size: 11px;
     }
 
     #sound {
