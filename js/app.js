@@ -1374,15 +1374,21 @@
     // Всё сливается в один буфер вершин, поэтому сотни деревьев — один вызов отрисовки
     (function forest() {
         const rr = A.mulberry32(5150);
-        const pos = [], col = [], uvs = [];
+        const posB = [], colB = [], posF = [], colF = [], uvsF = [];
+        let layer = 'bark';
 
         function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c, s) {
-            pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
             const r = c.r * s, g = c.g * s, b = c.b * s;
-            col.push(r, g, b, r, g, b, r, g, b);
-            uvs.push(ax * 0.22 + az * 0.08, ay * 0.32,
-                     bx * 0.22 + bz * 0.08, by * 0.32,
-                     cx * 0.22 + cz * 0.08, cy * 0.32);
+            if (layer === 'bark') {
+                posB.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+                colB.push(r, g, b, r, g, b, r, g, b);
+            } else {
+                posF.push(ax, ay, az, bx, by, bz, cx, cy, cz);
+                colF.push(r, g, b, r, g, b, r, g, b);
+                uvsF.push(ax * 0.22 + az * 0.08, ay * 0.32,
+                          bx * 0.22 + bz * 0.08, by * 0.32,
+                          cx * 0.22 + cz * 0.08, cy * 0.32);
+            }
         }
 
         // базис, перпендикулярный оси: чтобы сук торчал куда надо
@@ -1470,8 +1476,10 @@
             const tone = pick(NEEDLE, r0);
             const bark = pick(BARK, r0);
             const tipX = x + (r0() - 0.5) * h * 0.08, tipZ = z + (r0() - 0.5) * h * 0.08;
+            layer = 'bark';
             taper(x, base - 0.3, z, tipX, base + h * 0.86, tipZ,
                 0.16 * scale, 0.04 * scale, bark, 0.9, 6);
+            layer = 'foliage';
             const tiers = lite ? 7 : 10 + ((r0() * 3) | 0);
             for (let l = 0; l < tiers; l++) {
                 const t = l / (tiers - 1);
@@ -1499,6 +1507,7 @@
             const cr = h * 0.36;
             const top = base + trunkH;
 
+            layer = 'bark';
             taper(x, base - 0.3, z, x + lean, top, z + lean * 0.6,
                 tw, tw * 0.5, bark, 0.95, 6);
 
@@ -1509,9 +1518,11 @@
                 const ex = x + lean + Math.cos(a) * len * 0.78;
                 const ey = top + len * (0.55 + r0() * 0.35);
                 const ez = z + lean * 0.6 + Math.sin(a) * len * 0.78;
+                layer = 'bark';
                 taper(x + lean * 0.8, top - h * 0.04, z + lean * 0.5, ex, ey, ez,
                     tw * 0.62, tw * 0.2, bark, 0.95, 5);
                 // сгусток листвы на конце сука
+                layer = 'foliage';
                 const cn = lite ? 4 : 6 + ((r0() * 3) | 0);
                 const csz = cr * (0.24 + r0() * 0.09);
                 for (let u = 0; u < cn; u++) {
@@ -1523,6 +1534,7 @@
                 }
             }
             // сгусток на макушке: без него посередине кроны сквозит
+            layer = 'foliage';
             const cn0 = lite ? 4 : 7;
             for (let u = 0; u < cn0; u++) {
                 const ua = r0() * 6.2832, ud = cr * (0.1 + r0() * 0.25);
@@ -1536,6 +1548,7 @@
 
         // сухостой: голый ствол с обломанными сучьями
         function snag(x, z, scale) {
+            layer = 'bark';
             const base = groundHeight(x, z);
             const r0 = A.mulberry32((((x * 3571) | 0) ^ ((z * 2371) | 0) ^ 0x2b1f) >>> 0);
             const h = (5 + r0() * 4) * scale;
@@ -1600,19 +1613,37 @@
             else broadleaf(x, z, scale * 1.05, false);
         }
 
-        const geo = new THREE.BufferGeometry();
-        geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-        geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-        geo.computeVertexNormals();
-        const mesh = new THREE.Mesh(geo, surfaceMat({
-            vertexColors: true, roughness: 1, metalness: 0,
-            side: THREE.DoubleSide
-        }));
-        mesh.frustumCulled = true;
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        scene.add(mesh);
+        // стволы и сучья — без текстуры
+        if (posB.length) {
+            const geoB = new THREE.BufferGeometry();
+            geoB.setAttribute('position', new THREE.Float32BufferAttribute(posB, 3));
+            geoB.setAttribute('color', new THREE.Float32BufferAttribute(colB, 3));
+            geoB.computeVertexNormals();
+            const meshB = new THREE.Mesh(geoB, surfaceMat({
+                vertexColors: true, roughness: 1, metalness: 0,
+                side: THREE.DoubleSide
+            }));
+            meshB.frustumCulled = true;
+            meshB.castShadow = true;
+            meshB.receiveShadow = true;
+            scene.add(meshB);
+        }
+        // листва — с текстурой хвои
+        if (posF.length) {
+            const geoF = new THREE.BufferGeometry();
+            geoF.setAttribute('position', new THREE.Float32BufferAttribute(posF, 3));
+            geoF.setAttribute('color', new THREE.Float32BufferAttribute(colF, 3));
+            geoF.setAttribute('uv', new THREE.Float32BufferAttribute(uvsF, 2));
+            geoF.computeVertexNormals();
+            const meshF = new THREE.Mesh(geoF, surfaceMat({
+                vertexColors: true, roughness: 1, metalness: 0,
+                side: THREE.DoubleSide, map: A.tex.needle
+            }));
+            meshF.frustumCulled = true;
+            meshF.castShadow = true;
+            meshF.receiveShadow = true;
+            scene.add(meshF);
+        }
     })();
 
     // ---------- подлесок: кусты, папоротники, поваленные стволы ----------
