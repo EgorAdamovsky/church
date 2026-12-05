@@ -164,9 +164,9 @@
       color: baseCol.clone().multiplyScalar(0.82),
       roughness: 0.85, metalness: 0.02
     });
-    const puddle = new THREE.Mesh(new THREE.CircleGeometry(1, 22), puddleMat);
-    puddle.rotation.x = -Math.PI / 2;
-    puddle.position.y = 0.008;
+    // лужица — низкий купол, а не плоский блин с жёсткой кромкой
+    const puddle = new THREE.Mesh(new THREE.SphereGeometry(1, 26, 10), puddleMat);
+    puddle.position.y = 0.004;
     group.add(puddle);
 
     const dripMat = new THREE.MeshStandardMaterial({
@@ -223,16 +223,20 @@
     const leanX = Math.cos(c.leanA) * c.lean;
     const leanZ = Math.sin(c.leanA) * c.lean;
     const seedShift = c.seed % 9;
+    // раздутие верха живёт, только пока ствол выше своей ширины: у последнего
+    // огрызка заваливаться уже нечему, иначе воск превращается в блин с воронкой
+    const stem = A.clamp((p * c.H / c.R - 0.7) / 0.75, 0, 1);
+    const flare = melt * stem;
     for (let i = 0; i < c.hh.length; i++) {
       const t = c.hh[i];
       let k = (t - 0.34) / 0.66;
       k = k < 0 ? 0 : k > 1 ? 1 : k;
       const soft = k * k;
       const a = c.ang[i];
-      const bulge = 1 + melt * soft * (0.38 + 0.26 * Math.sin(a * 3 + seedShift));
-      arr[i * 3] = c.base[i * 3] * bulge + melt * soft * 0.42 * leanX;
+      const bulge = 1 + flare * soft * (0.38 + 0.26 * Math.sin(a * 3 + seedShift));
+      arr[i * 3] = c.base[i * 3] * bulge + flare * soft * 0.42 * leanX;
       arr[i * 3 + 1] = c.base[i * 3 + 1] * p;
-      arr[i * 3 + 2] = c.base[i * 3 + 2] * bulge + melt * soft * 0.42 * leanZ;
+      arr[i * 3 + 2] = c.base[i * 3 + 2] * bulge + flare * soft * 0.42 * leanZ;
     }
     c.geo.attributes.position.needsUpdate = true;
     c.geo.computeVertexNormals();
@@ -268,22 +272,22 @@
       + Math.sin(t * 13.1 + c.phase * 1.7) * 0.015;
     c.flame.rotation.x = Math.cos(t * 5.9 + c.phase * 1.3) * 0.035;
 
+    // на огрызке капать уже не с чего: иначе потёки торчат из воска шипами
+    const stem = Math.max(0, Math.min(1, (p * c.H / c.R - 0.7) / 0.75));
     c.drips.forEach(d => {
-      d.visible = melt > 0.12;
+      const len = Math.min(0.11, 0.03 + 0.075 * melt) * (0.7 + 0.3 * p) * stem;
+      d.visible = melt > 0.12 && len > 0.009;
       if (!d.visible) return;
       const a = d.userData.a;
       const rad = c.R * d.userData.r * (1 + melt * 0.18);
-      const len = Math.min(0.11, 0.03 + 0.075 * melt) * (0.7 + 0.3 * p);
-      d.position.set(
-        Math.cos(a) * rad,
-        Math.max(0.05, top * 0.72 - d.userData.k * len * 0.35),
-        Math.sin(a) * rad
-      );
+      // капля висит на боку ствола и никогда не вылезает выше его вершины
+      const y = Math.max(len * 0.8, Math.min(top * 0.72, top - len * 0.9));
+      d.position.set(Math.cos(a) * rad, y, Math.sin(a) * rad);
       d.scale.set(0.028, len, 0.028);
     });
 
-    const pr = Math.min(0.42, c.R * (1.5 + 3.6 * melt));
-    c.puddle.scale.set(pr, pr * 0.85, 1);
+    const pr = Math.min(0.34, c.R * (1.4 + 2.6 * melt));
+    c.puddle.scale.set(pr, 0.034, pr * 0.86);
 
     c.outer.material.opacity = (0.78 + 0.16 * p) * flick;
     c.inner.material.opacity = (0.86 + 0.12 * p) * flick;
