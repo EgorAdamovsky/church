@@ -32,8 +32,11 @@
 
     const BEAT = 60000 / 100;      // тот же шаг, что у барабанного трека (100 удара)
     // окна попадания в такт: искра на кольце бубна должна быть у метки
-    const RHYTHM_PERFECT = BEAT * 0.10;
-    const RHYTHM_GOOD = BEAT * 0.20;
+    // человек бьёт чуть после того удара, который слышит: окно оценки сдвинуто
+    // на JUDGE_LAG и шире, иначе попадание «на слух» читается как мимо
+    const JUDGE_LAG = 30;
+    const RHYTHM_PERFECT = 90;
+    const RHYTHM_GOOD = 175;
     const MAX_RUNES = 5;
 
     // семь мест вокруг шамана: ни одно кольцо не заходит ни на фигуру,
@@ -389,7 +392,8 @@
         }
         // ритм: попадание в такт видно и слышно, а не только в скрытом бонусе
         const beatPhase = (((now - beatBase) % BEAT) + BEAT) % BEAT;
-        const beatDist = Math.min(beatPhase, BEAT - beatPhase);
+        const off = beatPhase > BEAT / 2 ? beatPhase - BEAT : beatPhase;
+        const beatDist = Math.abs(off - JUDGE_LAG);
         const rhythmBonus = beatDist <= RHYTHM_PERFECT ? 2 : (beatDist <= RHYTHM_GOOD ? 1 : 0);
         // награда скупая: очко за руну, два за крупную, по одному сверху
         // за попадание в такт и за серию от шестнадцати без промаха —
@@ -463,7 +467,9 @@
                 if (d > BEAT / 2) d -= BEAT;
                 else if (d < -BEAT / 2) d += BEAT;
                 // до первого удара забега можно прыгнуть сразу, потом — понемногу
-                if (Math.abs(d) > 2) beatBase += lastBeat < 0 ? d : Math.max(-8, Math.min(8, d));
+                // сдвиг начала отсчёта назад двигает фазу вперёд: знак минус,
+                // иначе ошибка удваивалась каждый кадр и уезжала от трека
+                if (Math.abs(d) > 2) beatBase -= lastBeat < 0 ? d : Math.max(-25, Math.min(25, d));
             }
         }
 
@@ -1375,10 +1381,16 @@
         const RING = DRUM_R * shamanScale + 22;
         const goodHalf = RHYTHM_GOOD / BEAT;
         const perfHalf = RHYTHM_PERFECT / BEAT;
+        // золотые окна и подсветка искры тоже смещены на JUDGE_LAG:
+        // подсказка на кольце должна совпадать с тем, что засчитывается
+        const lag = JUDGE_LAG / BEAT;
         const top = -Math.PI / 2;
-        const dist = Math.min(bp, 1 - bp);
+        let rel = bp - lag;
+        rel = rel - Math.floor(rel);
+        const dist = Math.min(rel, 1 - rel);
         const inGood = dist <= goodHalf;
         const inPerfect = dist <= perfHalf;
+        const win = top + lag * Math.PI * 2;
         g.save();
         g.translate(DRUM_X, GROUND + (DRUM_Y - GROUND) * shamanScale);
 
@@ -1391,13 +1403,13 @@
         g.strokeStyle = inGood ? 'rgba(255,208,130,.95)' : 'rgba(255,208,130,.55)';
         g.lineWidth = 7;
         g.beginPath();
-        g.arc(0, 0, RING, top - goodHalf * Math.PI * 2, top + goodHalf * Math.PI * 2);
+        g.arc(0, 0, RING, win - goodHalf * Math.PI * 2, win + goodHalf * Math.PI * 2);
         g.stroke();
 
         g.strokeStyle = 'rgba(255,225,155,' + (inPerfect ? 1 : 0.72) + ')';
         g.lineWidth = 3;
         g.beginPath();
-        g.arc(0, 0, RING + 8, top - perfHalf * Math.PI * 2, top + perfHalf * Math.PI * 2);
+        g.arc(0, 0, RING + 8, win - perfHalf * Math.PI * 2, win + perfHalf * Math.PI * 2);
         g.stroke();
 
         const ang = top + bp * Math.PI * 2;

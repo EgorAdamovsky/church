@@ -312,28 +312,34 @@ def drum_map_game(tempo):
     return D
 
 
-def melody_game(tempo, seconds=88.0):
+def melody_game(tempo, seconds=81.6):
+    """Тема игры: по фразе на такт, а не раз в два такта.
+
+    Четыре фразы идут кольцом — зачин, подъём, ответ, возврат, — и мелодия
+    не прерывается на середине забега.
+    """
     beat = 60.0 / tempo
     bar = 4 * beat
     rows = [
-        [(0, 'A3', 1.0, .9), (1.2, 'C4', .7, .8), (2.0, 'A3', .9, .85), (3.1, 'G3', 1.4, .8)],
-        [(0, 'E4', 1.1, .85), (1.3, 'D4', .7, .8), (2.1, 'C4', .8, .8), (3.0, 'A3', 1.8, .9)],
-        [(0, 'G3', .9, .8), (1.0, 'A3', .8, .8), (2.0, 'C4', 1.0, .9), (3.2, 'D4', 1.2, .85)],
-        [(0, 'C4', 2.0, .9), (2.4, 'A3', 1.8, .8)],
+        [(0, 'A3', .9, .95), (.5, 'C4', .45, .8), (1.0, 'D4', .9, .95),
+         (2.0, 'E4', .9, .9), (3.0, 'D4', .45, .8), (3.5, 'C4', .45, .8)],
+        [(0, 'C4', .9, .95), (1.0, 'A3', .9, .9), (2.0, 'G3', 1.3, .85),
+         (3.5, 'A3', .45, .8)],
+        [(0, 'E4', .9, .9), (1.0, 'D4', .7, .85), (2.0, 'C4', .9, .9),
+         (3.0, 'A3', 1.0, .85)],
+        [(0, 'D4', 1.0, .9), (1.5, 'C4', .7, .85), (2.5, 'A3', 1.3, .9)],
     ]
     out = []
     i = 0
-    # фраза звучит через такт и повторяется до конца трека: мелодия не
-    # обрывается на середине забега
+    # первый такт — только бубен, дальше флейта ведёт линию
     while True:
-        base = (2 + i * 2) * bar
+        base = (1 + i) * bar
         if base >= seconds:
             break
-        row = rows[i % len(rows)]
-        for pos, name, dur, vel in row:
+        for pos, name, dur, vel in rows[i % len(rows)]:
             at = base + pos * beat
             if at < seconds:
-                out.append((at, name, dur * beat * 0.85, vel * 0.9))
+                out.append((at, name, dur * beat * 0.85, vel))
         i += 1
     return out
 
@@ -387,7 +393,7 @@ def main():
     game = render_track(
         seconds=seconds + tail, seed=29, tempo=100,
         drum_map=drum_map_game(100), melody=melody_game(100, seconds),
-        drum_level=1.2, flute_level=0.85, wind_level=0.4, drone_level=0.6, rattle_level=1.2
+        drum_level=1.15, flute_level=1.25, wind_level=0.4, drone_level=0.6, rattle_level=1.1
     )
     n = int(seconds * SR)
     wrap = int(tail * SR)
