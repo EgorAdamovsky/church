@@ -3006,6 +3006,8 @@
     $('feedbackClose').addEventListener('click', closeFeedback);
     $('welcomeClose').addEventListener('click', closeWelcome);
     $('welcomeOk').addEventListener('click', closeWelcome);
+    const helpBtn = $('helpBtn');
+    if (helpBtn) helpBtn.addEventListener('click', openWelcome);
     welcomeModal.addEventListener('pointerdown', e => {
         if (e.target === welcomeModal) closeWelcome();
     });
