@@ -130,7 +130,9 @@
             judgeNear: 'почти',
             judgeOff: 'не в такт',
             judgeMiss: 'промах',
-            judgeWhiff: 'мимо'
+            judgeWhiff: 'мимо',
+            mutedWarn: 'звук выключен — такт не слышно',
+            mutedOn: 'включить'
         }
     };
 

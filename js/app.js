@@ -3191,6 +3191,7 @@
         const on = A.audio && A.audio.enabled;
         soundBtn.classList.toggle('off', !on);
         soundBtn.title = on ? S.sound.titleOn : S.sound.titleOff;
+        if (A.game && A.game.syncSound) A.game.syncSound();
     }
 
     paintSound();
@@ -3198,6 +3199,7 @@
         if (A.audio) A.audio.toggle();
         paintSound();
     });
+    window.addEventListener('altar-sound', paintSound);
 
     $('dance').addEventListener('click', () => {
         if (A.audio) A.audio.start();

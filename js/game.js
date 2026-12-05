@@ -15,6 +15,8 @@
     const bankBtn = document.getElementById('gBank');
     const titleEl = document.getElementById('gTitle');
     const hintEl = document.getElementById('gHint');
+    const soundWarn = document.getElementById('gSoundWarn');
+    const soundOn = document.getElementById('gSoundOn');
 
     const W = canvas.width, H = canvas.height, CX = W / 2;
     const GROUND = 468;            // линия камня, на которой стоят ноги
@@ -61,6 +63,7 @@
     let shake = 0, comboAt = -9999, hintUntil = 0, lastHitSlot = -1;
     let raf = 0, lastFrame = 0, lastBeat = -1, beatBase = 0;
     let judgeAt = -9999, judgeKind = 'whiff';
+    let soundWasOn = !!(A.audio && A.audio.enabled);
 
     // часы игры привязываются к старту барабанного трека: руна рождается
     // ровно в удар, а не «примерно в такт»
@@ -107,6 +110,17 @@
         bestEl.textContent = S.format(G.best, {n: best});
         bankedEl.textContent = S.format(G.banked, {n: banked});
         bankBtn.disabled = mode !== 'play' || score <= 0;
+    }
+
+    // предупреждение в игре: без звука не слышно такт.
+    // включили звук посреди забега — подтягиваем трек к текущему такту
+    function syncSound() {
+        const on = !!(A.audio && A.audio.enabled);
+        if (soundWarn) soundWarn.hidden = on;
+        const card = document.getElementById('gameCard');
+        if (card) card.classList.toggle('has-warn', !on);
+        if (on && !soundWasOn && mode === 'play') syncBeat();
+        soundWasOn = on;
     }
 
     function showResult(kind, gained) {
@@ -165,6 +179,7 @@
             A.audio.gameMode(true);
         }
         syncBeat();
+        syncSound();
         paintStats();
         canvas.focus({preventScroll: true});
         if (!raf) raf = requestAnimationFrame(loop);
@@ -186,6 +201,7 @@
             A.audio.strike(0.7);
         }
         syncBeat();
+        syncSound();
         if (!raf) raf = requestAnimationFrame(loop);
     }
 
@@ -1460,10 +1476,17 @@
         };
     }
 
+    soundOn.addEventListener('click', function () {
+        if (A.audio) A.audio.toggle();
+        syncSound();
+        window.dispatchEvent(new Event('altar-sound'));
+    });
+
     startBtn.addEventListener('click', function () {
         if (A.audio) A.audio.tick(0.05);
         startRun();
     });
+
     leaveBtn.addEventListener('click', function () {
         if (A.audio) A.audio.tick(0.05);
         close();
@@ -1491,5 +1514,5 @@
 
     canvas.setAttribute('tabindex', '0');
     paintStats();
-    A.game = {open: open, close: close};
+    A.game = {open: open, close: close, syncSound: syncSound};
 })();

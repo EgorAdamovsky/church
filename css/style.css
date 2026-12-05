@@ -612,10 +612,11 @@ body::after {
 }
 
 #gameTop {
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
     align-items: center;
-    gap: 20px;
-    padding: 12px 64px 12px 18px;
+    gap: 16px;
+    padding: 10px 14px 10px 18px;
     border-bottom: 1px solid #33281d;
     background: #191410;
 }
@@ -628,28 +629,74 @@ body::after {
     white-space: nowrap;
 }
 
+.gStats {
+    justify-self: center;
+    display: flex;
+    align-items: center;
+    gap: 30px;
+}
+
 .gStat {
     display: flex;
-    align-items: baseline;
-    gap: 8px;
-    font-size: 10px;
-    letter-spacing: .14em;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 3px;
+    font-size: 9px;
+    line-height: 1;
+    letter-spacing: .16em;
     text-transform: uppercase;
     color: #8d775b;
 }
 
 .gStat b {
-    font-size: 22px;
+    font-size: 24px;
+    line-height: .95;
     letter-spacing: 0;
     color: #ffc07a;
     font-variant-numeric: tabular-nums;
 }
 
 #gameTop #gBank {
+    justify-self: end;
     min-width: 132px;
     height: 40px;
-    margin-left: auto;
     padding: 0 18px;
+}
+
+#gSoundWarn {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: center;
+    gap: 8px 12px;
+    padding: 8px 14px;
+    text-align: center;
+    border-bottom: 1px solid rgba(255, 140, 80, .3);
+    background: rgba(150, 62, 26, .16);
+    color: #ffc9a0;
+    font-size: 11px;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+
+#gSoundWarn[hidden] {
+    display: none;
+}
+
+#gSoundWarn button {
+    padding: 3px 10px;
+    border: 1px solid #7a4a2c;
+    border-radius: 2px;
+    background: #2a1a10;
+    color: #ffd7a4;
+    font: inherit;
+    font-size: 11px;
+    cursor: pointer;
+}
+
+#gSoundWarn button:hover {
+    border-color: #b8703f;
+    background: #35200f;
 }
 
 #gStage {
@@ -669,6 +716,10 @@ body::after {
     touch-action: none;
     cursor: crosshair;
     outline: none;
+}
+
+#gameCard.has-warn #shaman {
+    max-height: calc(100dvh - 200px);
 }
 
 #gOverlay {
@@ -1118,8 +1169,14 @@ body::after {
     }
 
     #gameTop {
-        gap: 12px;
-        padding: 10px 14px;
+        grid-template-columns: 1fr auto;
+        gap: 10px;
+        padding: 9px 14px;
+    }
+
+    .gStats {
+        justify-self: start;
+        gap: 20px;
     }
 
     .gStat b {

@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <meta name="theme-color" content="#08090d"/>
     <title data-str="pageTitle">Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=116"/>
+    <link rel="stylesheet" href="css/style.css?v=117"/>
 </head>
 <body>
 <div id="scene"></div>
@@ -107,9 +107,15 @@
     <div id="gameCard">
         <div id="gameTop">
             <div class="gName" data-str="game.title">зов духов</div>
-            <div class="gStat"><span data-str="game.score">очки духов</span><b id="gScore">0</b></div>
-            <div class="gStat"><span data-str="game.combo">серия</span><b id="gCombo">0</b></div>
+            <div class="gStats">
+                <div class="gStat"><span data-str="game.score">очки духов</span><b id="gScore">0</b></div>
+                <div class="gStat"><span data-str="game.combo">серия</span><b id="gCombo">0</b></div>
+            </div>
             <button id="gBank" type="button" data-str="game.bank">забрать</button>
+        </div>
+        <div id="gSoundWarn" hidden>
+            <span data-str="game.mutedWarn">звук выключен — такт не слышно</span>
+            <button id="gSoundOn" type="button" data-str="game.mutedOn">включить</button>
         </div>
         <div id="gStage">
             <canvas id="shaman" width="880" height="540"></canvas>
@@ -130,10 +136,10 @@
 </div>
 
 <script src="vendor/three.min.js?v=102"></script>
-<script src="js/strings.js?v=103"></script>
+<script src="js/strings.js?v=104"></script>
 <script src="js/gen.js?v=115"></script>
 <script src="js/audio.js?v=113"></script>
-<script src="js/game.js?v=117"></script>
-<script src="js/app.js?v=117"></script>
+<script src="js/game.js?v=118"></script>
+<script src="js/app.js?v=118"></script>
 </body>
 </html>
