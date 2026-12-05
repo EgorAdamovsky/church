@@ -4,7 +4,7 @@
     const DB = 'https://church-7e680-default-rtdb.europe-west1.firebasedatabase.app';
     const DAY = 86400000;
     const BASE_DAYS = 7;
-    const MAX_LIGHT = 8;
+    let MAX_LIGHT = 8;
     const ALTAR_LIFT = 0.85;
     const HILL_Y = -2.25;
 
@@ -145,6 +145,9 @@
     let theta = 0.78, phi = 1.34, radius = startRadius();
 
     const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || Math.min(innerWidth, innerHeight) < 768;
+    // на телефоне каждый источник света и каждая карта теней — это отдельный
+    // проход по пикселям травы. держим ровно столько, чтобы свет читался
+    MAX_LIGHT = isMobile ? 3 : 6;
     const renderer = new THREE.WebGLRenderer({antialias: !isMobile, powerPreference: 'high-performance'});
     renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1 : 2));
     renderer.setSize(innerWidth, innerHeight);
@@ -559,6 +562,17 @@
         return t * t * (3 - 2 * t);
     }
 
+    // на телефоне PBR-шейдер по каждому пикселю травы и земли слишком дорог.
+    // Lambert даёт тот же матовый диффуз, но считает свет на вершинах
+    function surfaceMat(params) {
+        if (!isMobile) return new THREE.MeshStandardMaterial(params);
+        const p = Object.assign({}, params);
+        delete p.roughness;
+        delete p.metalness;
+        delete p.flatShading;
+        return new THREE.MeshLambertMaterial(p);
+    }
+
     // холм: каменная возвышенность с ярусами, пологие склоны и волнистая равнина
     function groundHeight(x, z) {
         const d = Math.hypot(x, z);
@@ -598,7 +612,7 @@
         groundGeo.setAttribute('color', new THREE.BufferAttribute(col, 3));
         groundGeo.computeVertexNormals();
     })();
-    const ground = new THREE.Mesh(groundGeo, new THREE.MeshStandardMaterial({
+    const ground = new THREE.Mesh(groundGeo, surfaceMat({
         color: 0xffffff, vertexColors: true, roughness: 1, metalness: 0, flatShading: true
     }));
     ground.receiveShadow = true;
@@ -1153,7 +1167,7 @@
     const grassWind = {value: 0};
 
     function tuftGeometry() {
-        const blades = 6, segs = 2;
+        const blades = isMobile ? 4 : 6, segs = 2;
         const pos = [], nor = [], col = [], idx = [];
         let v = 0;
         for (let b = 0; b < blades; b++) {
@@ -1191,7 +1205,7 @@
     }
 
     function grassMaterial() {
-        const mat = new THREE.MeshStandardMaterial({
+        const mat = surfaceMat({
             color: 0xffffff, vertexColors: true, side: THREE.DoubleSide,
             roughness: 1, metalness: 0
         });
@@ -1256,14 +1270,18 @@
     const grassMat = grassMaterial();
 
     const GRASS_TONES = [0x0f1d15, 0x122318, 0x16291c, 0x1a2e20, 0x1e3323, 0x223826, 0x263d2a];
-    const grassDense = Math.min(innerWidth, innerHeight) < 760 ? 0.45 : 1;
+    // густая трава — главный пожиратель пикселей на телефоне: режем число
+    // пучков, плотность у подножия при этом остаётся читаемой
+    const grassDense = isMobile ? 0.28 : 1;
 
-    function sowGrass(count, rMin, rMax, seed, sMin, sMax, geo) {
-        const n = Math.round(count * grassDense);
+    function sowGrass(count, rMin, rMax, seed, sMin, sMax, geo, mobileFactor) {
+        const dense = isMobile ? (mobileFactor == null ? 0.28 : mobileFactor) : 1;
+        const n = Math.round(count * dense);
         const rr = A.mulberry32(seed);
         const mesh = new THREE.InstancedMesh(geo || grassGeo, grassMat, n);
         mesh.frustumCulled = true;
-        mesh.receiveShadow = true;
+        // трава не принимает тень: на телефоне это лишний сэмпл на каждый пиксель
+        mesh.receiveShadow = !isMobile;
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const pos = new THREE.Vector3(), scl = new THREE.Vector3();
         const euler = new THREE.Euler(), col = new THREE.Color();
@@ -1305,10 +1323,12 @@
     // три перекрывающихся полосы: густая короткая у камня, выше и шире к туману
     // четыре перекрывающиеся полосы: густая у камня, всё выше и шире к туману.
     // дальняя — дешёвыми скрещёнными пучками, чтобы поле доходило до самого леса
-    sowGrass(36000, 11.15, 26, 3210, 0.66, 1.02);
-    sowGrass(30000, 23, 56, 4211, 1.0, 1.7);
-    sowGrass(22000, 50, 82, 5212, 1.6, 2.4);
-    sowGrass(26000, 74, 134, 6313, 1.5, 2.6, farGrassGeo);
+    // у подножия трава должна оставаться густой даже на телефоне,
+    // поэтому ближний слой режем слабее, а дальние — сильнее
+    sowGrass(36000, 11.15, 26, 3210, 0.66, 1.02, null, 0.62);
+    sowGrass(30000, 23, 56, 4211, 1.0, 1.7, null, 0.34);
+    sowGrass(22000, 50, 82, 5212, 1.6, 2.4, null, 0.26);
+    sowGrass(26000, 74, 134, 6313, 1.5, 2.6, farGrassGeo, 0.2);
 
     // ---------- выемки ----------
     const socketMeshes = [];
@@ -1575,7 +1595,7 @@
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
         geo.computeVertexNormals();
-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        const mesh = new THREE.Mesh(geo, surfaceMat({
             vertexColors: true, roughness: 1, metalness: 0,
             side: THREE.DoubleSide
         }));
@@ -1621,7 +1641,7 @@
 
         const fern = new THREE.InstancedMesh(
             fernGeo(),
-            new THREE.MeshStandardMaterial({
+            surfaceMat({
                 color: 0x152b1e, roughness: 1, side: THREE.DoubleSide, flatShading: true
             }),
             Math.round(2200 * grassDense)
@@ -1823,7 +1843,7 @@
             nrm[i + 2] = e[2] / len;
         }
         geo.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({
+        const mesh = new THREE.Mesh(geo, surfaceMat({
             vertexColors: true, roughness: 1, metalness: 0
         }));
         mesh.frustumCulled = true;
@@ -1895,7 +1915,7 @@
         // три гряды в дымке: ближняя темнее, дальняя сливается с небом
         const tones = [0x0a0f0d, 0x0a0e11, 0x0b1014];
         for (let band = 0; band < 3; band++) {
-            const mat = new THREE.MeshStandardMaterial({color: tones[band], roughness: 1, flatShading: true});
+            const mat = surfaceMat({color: tones[band], roughness: 1, flatShading: true});
             const n = 16 - band * 2;
             // гряды уходят за лес: ближние хребты не вылезают сквозь стволы пилами
             const r0 = 186 + band * 46;
@@ -1915,7 +1935,7 @@
     (function farGround() {
         const disc = new THREE.Mesh(
             new THREE.CircleGeometry(700, 48),
-            new THREE.MeshStandardMaterial({color: 0x0b110d, roughness: 1, metalness: 0})
+            surfaceMat({color: 0x0b110d, roughness: 1, metalness: 0})
         );
         disc.rotation.x = -Math.PI / 2;
         disc.position.y = -7;
@@ -2068,25 +2088,44 @@
 
     function assignLights() {
         let n = 0;
+        const free = [];
         candles.forEach(c => {
             if (c.light) n++;
+            else free.push(c);
         });
+        if (!free.length || n >= MAX_LIGHT) return;
+
+        // свет ставим не первым попавшимся свечам, а по кругу алтаря:
+        // иначе три источника сбиваются в один угол
+        const litSpots = [];
         candles.forEach(c => {
-            if (!c.light && n < MAX_LIGHT) {
-                const l = new THREE.PointLight(0xffb060, 0.8, 6);
-                l.position.y = 1;
-                l.castShadow = !isMobile;
-                if (!isMobile) {
-                    l.shadow.mapSize.set(256, 256);
-                    l.shadow.bias = -0.002;
-                    l.shadow.normalBias = 0.4;
-                }
-                c.group.add(l);
-                c.light = l;
-                n++;
-                renderer.shadowMap.needsUpdate = true;
-            }
+            if (c.light && c.note.spot != null) litSpots.push(c.note.spot);
         });
+        while (n < MAX_LIGHT && free.length) {
+            let best = 0, bestD = -1;
+            for (let i = 0; i < free.length; i++) {
+                const s = free[i].note.spot;
+                let d = 20;
+                if (s != null) {
+                    for (let k = 0; k < litSpots.length; k++) {
+                        let dd = Math.abs(s - litSpots[k]);
+                        dd = Math.min(dd, 20 - dd);
+                        if (dd < d) d = dd;
+                    }
+                }
+                if (d > bestD) { bestD = d; best = i; }
+            }
+            const c = free.splice(best, 1)[0];
+            const l = new THREE.PointLight(0xffb060, 0.8, 6);
+            l.position.y = 1;
+            // тени от свечей не стоят своей цены: убираем лишние сэмплы
+            // карт теней из шейдера, луна тени отбрасывает и так
+            l.castShadow = false;
+            c.group.add(l);
+            c.light = l;
+            if (c.note.spot != null) litSpots.push(c.note.spot);
+            n++;
+        }
     }
 
     function updateCandles(t, dt) {
@@ -3172,6 +3211,9 @@
     function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05);
+        // пока открыта мини-игра, сцена за ней не перерисовывается:
+        // на телефоне это экономит почти весь бюджет кадра
+        if (!$('game').hidden) return;
         tGlobal += dt;
         const t = tGlobal;
 

@@ -1094,6 +1094,20 @@ body::after {
     #game {
         padding: 0;
         align-items: stretch;
+        /* размытие всего экрана поверх 3D — самая дорогая операция на телефоне */
+        backdrop-filter: none;
+        background: rgba(4, 4, 7, .97);
+    }
+
+    /* CSS-фильтр над webgl-канвасом заставляет видеокарту каждый кадр
+       прогонять весь экран через отдельный проход. на телефоне убираем */
+    #scene canvas {
+        filter: none;
+    }
+
+    #formModal {
+        backdrop-filter: none;
+        background: rgba(4, 4, 7, .96);
     }
 
     #gameCard {
