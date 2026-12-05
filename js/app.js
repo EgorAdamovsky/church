@@ -1380,9 +1380,9 @@
             pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
             const r = c.r * s, g = c.g * s, b = c.b * s;
             col.push(r, g, b, r, g, b, r, g, b);
-            uvs.push(ax * 0.12 + az * 0.05, ay * 0.18,
-                     bx * 0.12 + bz * 0.05, by * 0.18,
-                     cx * 0.12 + cz * 0.05, cy * 0.18);
+            uvs.push(ax * 0.22 + az * 0.08, ay * 0.32,
+                     bx * 0.22 + bz * 0.08, by * 0.32,
+                     cx * 0.22 + cz * 0.08, cy * 0.32);
         }
 
         // базис, перпендикулярный оси: чтобы сук торчал куда надо

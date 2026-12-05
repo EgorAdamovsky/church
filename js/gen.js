@@ -93,7 +93,7 @@
       for (let x = 0; x < size; x++) {
         const n = A.noise3(x * 0.07, y * 0.07, 3.1) * 0.5
                + A.noise3(x * 0.13, y * 0.13, 7.2) * 0.25 + 0.25;
-        const v = Math.round((0.82 + n * 0.18) * 255);
+        const v = Math.round((0.62 + n * 0.38) * 255);
         const i = (y * size + x) * 4;
         img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v; img.data[i + 3] = 255;
       }
