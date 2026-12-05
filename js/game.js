@@ -386,7 +386,12 @@
         const beatPhase = (((now - beatBase) % BEAT) + BEAT) % BEAT;
         const beatDist = Math.min(beatPhase, BEAT - beatPhase);
         const rhythmBonus = beatDist <= RHYTHM_PERFECT ? 2 : (beatDist <= RHYTHM_GOOD ? 1 : 0);
-        const gain = (r.big ? 3 : 1 + Math.min(2, Math.floor(combo / 8))) + rhythmBonus;
+        // награда скупая: очко за руну, два за крупную, по одному сверху
+        // за попадание в такт и за серию от шестнадцати без промаха —
+        // алтарь вождей должен оставаться элитным
+        const gain = (r.big ? 2 : 1)
+            + Math.min(1, Math.floor(combo / 16))
+            + (rhythmBonus === 2 ? 1 : 0);
         score += gain;
         hitAt = now;
         comboAt = now;

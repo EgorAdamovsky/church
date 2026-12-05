@@ -14,7 +14,7 @@
     const ADMIN_KEY = 'altar.admin';
     const ADMIN_ITER = 210000;
 
-    const MIN_DAYS = 3;
+    const MIN_DAYS = 1;
     const FREE_DAYS = 7;
     const MAX_DAYS = 30;
     const DAY_COST = 3;
