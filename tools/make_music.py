@@ -312,7 +312,7 @@ def drum_map_game(tempo):
     return D
 
 
-def melody_game(tempo):
+def melody_game(tempo, seconds=88.0):
     beat = 60.0 / tempo
     bar = 4 * beat
     rows = [
@@ -322,11 +322,19 @@ def melody_game(tempo):
         [(0, 'C4', 2.0, .9), (2.4, 'A3', 1.8, .8)],
     ]
     out = []
-    for i in range(0, 7):
-        base = (3 + i * 2) * bar
+    i = 0
+    # фраза звучит через такт и повторяется до конца трека: мелодия не
+    # обрывается на середине забега
+    while True:
+        base = (2 + i * 2) * bar
+        if base >= seconds:
+            break
         row = rows[i % len(rows)]
         for pos, name, dur, vel in row:
-            out.append((base + pos * beat, name, dur * beat * 0.85, vel * 0.85))
+            at = base + pos * beat
+            if at < seconds:
+                out.append((at, name, dur * beat * 0.85, vel * 0.9))
+        i += 1
     return out
 
 
@@ -372,8 +380,8 @@ def main():
 
     game = render_track(
         seconds=88.0, seed=29, tempo=100,
-        drum_map=drum_map_game(100), melody=[],
-        drum_level=1.2, flute_level=0.0, wind_level=0.4, drone_level=0.6, rattle_level=1.2
+        drum_map=drum_map_game(100), melody=melody_game(100, 88.0),
+        drum_level=1.2, flute_level=0.85, wind_level=0.4, drone_level=0.6, rattle_level=1.2
     )
     fade = int(2.5 * SR)
     game[:fade] *= np.linspace(0, 1, fade)

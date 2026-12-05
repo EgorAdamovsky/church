@@ -1,6 +1,7 @@
 node_modules/
 data/
 *.log
+tools/__pycache__/
 
 .idea/
 .DS_Store

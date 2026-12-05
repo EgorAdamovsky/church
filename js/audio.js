@@ -8,7 +8,7 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3?v=8', gain: 1.0, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3?v=9', gain: 1.0, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';
@@ -164,6 +164,33 @@
     }
   }
 
+  // оценка ритма: в такт звенит костью, мимо такта — глухо, как промах по коже
+  function rhythm(bonus) {
+    if (!ctx || !enabled) return;
+    const t = ctx.currentTime;
+    if (bonus >= 2) {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'triangle';
+      o.frequency.setValueAtTime(1760, t);
+      o.frequency.exponentialRampToValueAtTime(2640, t + 0.05);
+      env(g, 0.11, 0.002, 0.16, t);
+      o.connect(g).connect(bus);
+      o.start(t); o.stop(t + 0.2);
+      rattle(0.032);
+    } else if (bonus >= 1) {
+      tick(0.05);
+    } else {
+      noiseBurst(0.05, 280, 0.07, 'lowpass');
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = 'sine';
+      o.frequency.setValueAtTime(118, t);
+      o.frequency.exponentialRampToValueAtTime(62, t + 0.12);
+      env(g, 0.11, 0.004, 0.14, t);
+      o.connect(g).connect(bus);
+      o.start(t); o.stop(t + 0.18);
+    }
+  }
+
   // короткий сухой щелчок по дереву вместо интерфейсного «бипа»
   function tick(vol) {
     if (!ctx || !enabled) return;
@@ -282,7 +309,6 @@
     drum(b === 0 ? 0.30 : 0.17, b === 0 ? 0.94 : 1.28);
     if (b === 2) drum(0.09, 1.62);
     rattle(0.018 + heat * 0.007);
-    if (b === 0 && heat > 0) flute(PENTA[heat % PENTA.length], 0.8, 0.022 + heat * 0.008);
     if (b % 2 === 1) tick(0.014 + heat * 0.004);
     if (heat > 1 && b === 3) rattle(0.03);
   }
@@ -361,7 +387,7 @@
     start, toggle,
     get enabled() { return enabled; },
     get ready() { return started; },
-    drum, rattle, tick, flute, pulse, strike, missHit,
+    drum, rattle, tick, flute, pulse, strike, missHit, rhythm,
     startGameTrack, clock,
     gameMode(on) {
       loopPaused = !!on;

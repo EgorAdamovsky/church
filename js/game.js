@@ -19,6 +19,9 @@
     const W = canvas.width, H = canvas.height, CX = W / 2;
     const GROUND = 468;            // линия камня, на которой стоят ноги
     const BEAT = 60000 / 100;      // тот же шаг, что у барабанного трека (100 удара)
+    // окна попадания в такт: искра на кольце бубна должна быть у метки
+    const RHYTHM_PERFECT = BEAT * 0.10;
+    const RHYTHM_GOOD = BEAT * 0.20;
     const MAX_RUNES = 5;
     const HIT_R = 64;
     const DRUM_X = CX + 8, DRUM_Y = GROUND - 118, DRUM_R = 52;
@@ -57,6 +60,7 @@
     let startedAt = 0, hitAt = -9999, missAt = -9999, bankAt = -9999, lastBank = 0;
     let shake = 0, comboAt = -9999, hintUntil = 0, lastHitSlot = -1;
     let raf = 0, lastFrame = 0, lastBeat = -1, beatBase = 0;
+    let judgeAt = -9999, judgeKind = 'whiff';
 
     // часы игры привязываются к старту барабанного трека: руна рождается
     // ровно в удар, а не «примерно в такт»
@@ -140,6 +144,7 @@
         pops = [];
         shake = 0;
         hitAt = missAt = -9999;
+        judgeAt = -9999;
         lastHitSlot = -1;
     }
 
@@ -245,6 +250,11 @@
         });
     }
 
+    function showJudge(kind, now) {
+        judgeKind = kind;
+        judgeAt = now;
+    }
+
     function tapAt(px, py) {
         if (mode !== 'play') return;
         let idx = -1, bestD = 1e9;
@@ -260,6 +270,7 @@
         const now = performance.now();
         if (idx < 0) {
             shake = Math.min(shake, 2);
+            showJudge('whiff', now);
             if (A.audio) A.audio.missHit();
             return;
         }
@@ -277,21 +288,21 @@
             } catch (_) {
             }
         }
-        // ритм: бонус за попадание в такт
+        // ритм: попадание в такт видно и слышно, а не только в скрытом бонусе
         const beatPhase = (((now - beatBase) % BEAT) + BEAT) % BEAT;
         const beatDist = Math.min(beatPhase, BEAT - beatPhase);
-        const rhythmBonus = beatDist < BEAT * 0.15 ? 2 : (beatDist < BEAT * 0.3 ? 1 : 0);
+        const rhythmBonus = beatDist <= RHYTHM_PERFECT ? 2 : (beatDist <= RHYTHM_GOOD ? 1 : 0);
         const gain = (r.big ? 3 : 1 + Math.min(2, Math.floor(combo / 8))) + rhythmBonus;
         score += gain;
         hitAt = now;
         comboAt = now;
         lastHitSlot = r.slot;
         shake = Math.max(shake, r.big ? 16 : 10);
+        showJudge(rhythmBonus === 2 ? 'in' : (rhythmBonus === 1 ? 'near' : 'off'), now);
 
         shocks.push({x: p.x, y: p.y, born: now, big: r.big});
         bursts.push({x: p.x, y: p.y, born: now, big: r.big});
         pops.push({x: p.x, y: p.y, born: now, gain: gain});
-        if (rhythmBonus > 0) pops.push({x: p.x, y: p.y - 30, born: now, gain: rhythmBonus === 2 ? '♪♪' : '♪', isRhythm: true});
         const sparks = r.big ? 34 : 22;
         for (let i = 0; i < sparks; i++) {
             const a = Math.random() * Math.PI * 2;
@@ -310,6 +321,7 @@
         }
         if (A.audio) {
             A.audio.strike((r.big ? 1.25 : 1) + Math.min(0.35, combo * 0.02), r.big);
+            if (A.audio.rhythm) A.audio.rhythm(rhythmBonus);
             if (combo % 6 === 0) A.audio.rattle(0.08);
             if (r.big) A.audio.flute(293.7, 0.7, 0.05);
         }
@@ -357,6 +369,8 @@
                     runes.splice(i, 1);
                     combo = 0;
                     missAt = now;
+                    shake = Math.max(shake, 7);
+                    showJudge('miss', now);
                     if (A.audio) A.audio.missHit();
                     paintStats();
                 }
@@ -385,7 +399,9 @@
         drawEffects(now);
         drawDust(now);
         g.restore();
+        drawBeatRing(now);
         drawMiss(now);
+        drawJudgment(now);
         drawBankFlash(now);
         drawHint(now);
     }
@@ -1213,6 +1229,50 @@
         g.restore();
     }
 
+    // кольцо такта рисуется поверх рук: метка на бубне не должна прятаться
+    // за ладонями в самый момент удара
+    function drawBeatRing(now) {
+        const bp = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
+        const RING = DRUM_R + 22;
+        const goodHalf = RHYTHM_GOOD / BEAT;
+        const perfHalf = RHYTHM_PERFECT / BEAT;
+        const top = -Math.PI / 2;
+        const dist = Math.min(bp, 1 - bp);
+        const inGood = dist <= goodHalf;
+        const inPerfect = dist <= perfHalf;
+        g.save();
+        g.translate(DRUM_X, DRUM_Y);
+
+        g.strokeStyle = 'rgba(130,240,255,.22)';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.arc(0, 0, RING, 0, 7);
+        g.stroke();
+
+        g.strokeStyle = inGood ? 'rgba(255,208,130,.95)' : 'rgba(255,208,130,.55)';
+        g.lineWidth = 7;
+        g.beginPath();
+        g.arc(0, 0, RING, top - goodHalf * Math.PI * 2, top + goodHalf * Math.PI * 2);
+        g.stroke();
+
+        g.strokeStyle = 'rgba(255,225,155,' + (inPerfect ? 1 : 0.72) + ')';
+        g.lineWidth = 3;
+        g.beginPath();
+        g.arc(0, 0, RING + 8, top - perfHalf * Math.PI * 2, top + perfHalf * Math.PI * 2);
+        g.stroke();
+
+        const ang = top + bp * Math.PI * 2;
+        const dotR = 8 + (inPerfect ? 3 : 0);
+        g.fillStyle = inPerfect ? '#fff3cc' : (inGood ? '#ffd48a' : 'rgba(160,246,255,.95)');
+        g.shadowColor = inGood ? 'rgba(255,170,70,1)' : 'rgba(90,230,255,.9)';
+        g.shadowBlur = inGood ? 20 : 10;
+        g.beginPath();
+        g.arc(Math.cos(ang) * RING, Math.sin(ang) * RING, dotR, 0, 7);
+        g.fill();
+        g.shadowBlur = 0;
+        g.restore();
+    }
+
     // ---------- след удара ----------
     function drawEffects(now) {
         for (let i = bursts.length - 1; i >= 0; i--) {
@@ -1326,6 +1386,49 @@
         grad.addColorStop(1, 'rgba(170,36,18,' + (0.22 * (1 - age)).toFixed(3) + ')');
         g.fillStyle = grad;
         g.fillRect(0, 0, W, H);
+    }
+
+    // крупная оценка ритма: игрок сразу видит, попал он в такт или нет
+    const JUDGE_STYLE = {
+        in:    {text: 'judgeIn',    color: '#ffe3a1', glow: 'rgba(255,150,50,.95)', size: 46},
+        near:  {text: 'judgeNear',  color: '#ffeccb', glow: 'rgba(255,180,90,.7)',  size: 38},
+        off:   {text: 'judgeOff',   color: '#b9cddc', glow: 'rgba(120,180,210,.55)', size: 34},
+        miss:  {text: 'judgeMiss',  color: '#ff8a64', glow: 'rgba(220,60,30,.8)',   size: 44},
+        whiff: {text: 'judgeWhiff', color: '#a8907f', glow: 'rgba(140,80,50,.45)', size: 28}
+    };
+
+    function drawJudgment(now) {
+        const age = (now - judgeAt) / 680;
+        if (age < 0 || age >= 1) return;
+        const st = JUDGE_STYLE[judgeKind] || JUDGE_STYLE.off;
+        const pop = age < 0.16 ? 1.3 - (age / 0.16) * 0.3 : 1;
+        const alpha = age < 0.62 ? 1 : 1 - (age - 0.62) / 0.38;
+        g.save();
+        g.globalAlpha = Math.max(0, alpha);
+        g.translate(CX, 102 - age * 14);
+        g.scale(pop, pop);
+        g.textAlign = 'center';
+        g.textBaseline = 'middle';
+        g.font = '700 ' + st.size + 'px "PT Serif", Georgia, serif';
+        // тёмная обводка: слово читается и на лице шамана, и на небе
+        g.lineWidth = 5;
+        g.lineJoin = 'round';
+        g.strokeStyle = 'rgba(5,5,9,.72)';
+        g.strokeText(G[st.text], 0, 0);
+        g.shadowColor = st.glow;
+        g.shadowBlur = 24;
+        g.fillStyle = st.color;
+        g.fillText(G[st.text], 0, 0);
+        g.shadowBlur = 0;
+        if (judgeKind === 'in') {
+            g.strokeStyle = 'rgba(255,214,150,.75)';
+            g.lineWidth = 2;
+            g.beginPath();
+            g.moveTo(-54, st.size * 0.72);
+            g.lineTo(54, st.size * 0.72);
+            g.stroke();
+        }
+        g.restore();
     }
 
     function drawBankFlash(now) {
