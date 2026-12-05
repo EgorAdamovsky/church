@@ -1607,12 +1607,14 @@
         geo.computeVertexNormals();
         const mesh = new THREE.Mesh(geo, surfaceMat({
             vertexColors: true, roughness: 1, metalness: 0,
-            side: THREE.DoubleSide, map: A.tex.bark
+            side: THREE.DoubleSide, map: A.tex.bark,
+            bumpMap: A.tex.bark, bumpScale: 1.2
         }));
         mesh.frustumCulled = true;
         mesh.castShadow = true;
         mesh.receiveShadow = true;
         scene.add(mesh);
+        window._forestMesh = mesh;
     })();
 
     // ---------- подлесок: кусты, папоротники, поваленные стволы ----------
