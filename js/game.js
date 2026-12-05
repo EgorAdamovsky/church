@@ -18,23 +18,36 @@
     const soundWarn = document.getElementById('gSoundWarn');
     const soundOn = document.getElementById('gSoundOn');
 
-    const W = canvas.width, H = canvas.height, CX = W / 2;
-    const GROUND = 468;            // линия камня, на которой стоят ноги
+    // холст подстраивается под экран: на вертикальном телефоне — высокий,
+    // чтобы шаман и руны были крупными, а не полоской в 240 px
+    let W = 0, H = 0, CX = 0;
+    let GROUND = 468;              // линия камня, на которой стоят ноги
+    let portrait = false;
+    let HIT_R = 64;
+    let DRUM_X = 0, DRUM_Y = 0;
+    const DRUM_R = 52;
+    let JUDGE_Y = 102;
+    let SLOTS = [];
+    let shamanScale = 1;
+
     const BEAT = 60000 / 100;      // тот же шаг, что у барабанного трека (100 удара)
     // окна попадания в такт: искра на кольце бубна должна быть у метки
     const RHYTHM_PERFECT = BEAT * 0.10;
     const RHYTHM_GOOD = BEAT * 0.20;
     const MAX_RUNES = 5;
-    const HIT_R = 64;
-    const DRUM_X = CX + 8, DRUM_Y = GROUND - 118, DRUM_R = 52;
 
     // семь мест вокруг шамана: ни одно кольцо не заходит ни на фигуру,
     // ни на бубен, ни на соседнюю руну
-    const SLOTS = [
+    const SLOTS_WIDE = [
         {x: 120, y: 190}, {x: 120, y: 350},
         {x: 262, y: 72}, {x: 440, y: 44}, {x: 618, y: 72},
         {x: 760, y: 190}, {x: 760, y: 350}
     ];
+    // на вертикальном холсте руны стоят ярусами над и по бокам шамана
+    let SLOTS_TALL = [];
+    const TOTEM_L = 0.082, TOTEM_R = 0.918;
+    const stage = document.getElementById('gStage');
+    let totemS1 = 0.86, totemS2 = 0.78;
 
     // знаки рун: только ломаные линии
     const GLYPHS = [
@@ -77,11 +90,14 @@
     const STARS = [];
     const DUST = [];
     const RIDGE = [];
-    (function buildScene() {
-        for (let i = 0; i < 74; i++) {
+    function buildScene() {
+        STARS.length = 0;
+        DUST.length = 0;
+        RIDGE.length = 0;
+        for (let i = 0; i < (portrait ? 92 : 74); i++) {
             STARS.push({
                 x: rr() * W,
-                y: 14 + rr() * 232,
+                y: 14 + rr() * (GROUND - 236),
                 r: 0.7 + rr() * 1.5,
                 a: 0.18 + rr() * 0.5,
                 ph: rr() * 6.28
@@ -90,19 +106,79 @@
         for (let i = 0; i < 54; i++) {
             DUST.push({
                 x: rr() * W,
-                y: 60 + rr() * (H - 120),
+                y: 60 + rr() * (GROUND - 108),
                 r: 0.6 + rr() * 1.8,
                 ph: rr() * 6.28,
                 sp: 0.1 + rr() * 0.28
             });
         }
         // стена леса за ареной: сплошной рваный край, без просветов
-        let y = 286;
+        let y = GROUND - 182;
         for (let x = -20; x <= W + 20; x += 26) {
-            y = Math.max(238, Math.min(332, y + (rr() - 0.5) * 56));
+            y = Math.max(GROUND - 230, Math.min(GROUND - 136, y + (rr() - 0.5) * 56));
             RIDGE.push({x, y});
         }
-    })();
+    }
+
+    // телефон в вертикали получает собственный холст: 600 px по ширине и высота
+    // ровно по пропорциям сцены, поэтому рисунок нигде не растягивается.
+    // широкий экран остаётся прежним 880x540
+    const TALL_MAX = 560;
+
+    function stageBox() {
+        const r = stage.getBoundingClientRect();
+        if (r.width > 40 && r.height > 40) return {w: r.width, h: r.height};
+        // игра закрыта — прикидываем по окну, при открытии пересчитаем точно
+        return {w: window.innerWidth, h: Math.max(240, window.innerHeight - 96)};
+    }
+
+    // руны на высоком холсте: три колонки над шаманом и две по бокам.
+    // центральная колонка стоит только выше головы, чтобы не лечь на фигуру и бубен
+    function buildTallSlots() {
+        SLOTS_TALL = [];
+        const cols = [W * 0.19, W * 0.5, W * 0.81];
+        const top = H * 0.09;
+        const bottom = GROUND - H * 0.075;
+        let rows = 5;
+        let step = (bottom - top) / (rows - 1);
+        while (rows > 3 && step < 158) {
+            rows--;
+            step = (bottom - top) / (rows - 1);
+        }
+        const figureTop = GROUND - 430 * shamanScale;
+        for (let r = 0; r < rows; r++) {
+            const y = top + step * r;
+            for (let c = 0; c < cols.length; c++) {
+                if (c === 1 && y > figureTop - 34) continue;
+                SLOTS_TALL.push({x: cols[c], y: y});
+            }
+        }
+    }
+
+    function layout() {
+        const box = stageBox();
+        const tall = box.w <= TALL_MAX && box.h > box.w * 0.9;
+        const nw = tall ? 600 : 880;
+        const nh = tall
+            ? Math.max(760, Math.min(1400, Math.round(nw * box.h / box.w)))
+            : 540;
+        const resized = nw !== W || nh !== H;
+        portrait = tall;
+        if (resized) {
+            W = canvas.width = nw;
+            H = canvas.height = nh;
+        }
+        CX = W / 2;
+        GROUND = portrait ? Math.round(H * 0.81) : 468;
+        shamanScale = portrait ? Math.max(0.86, Math.min(1.16, H / 1000)) : 1;
+        HIT_R = portrait ? Math.round(W * 0.12) : 64;
+        DRUM_X = CX + (portrait ? 3 : 8);
+        DRUM_Y = GROUND - 118;
+        JUDGE_Y = portrait ? GROUND + 92 : 102;
+        if (portrait) buildTallSlots();
+        SLOTS = portrait ? SLOTS_TALL : SLOTS_WIDE;
+        if (resized) buildScene();
+    }
 
     function paintStats() {
         scoreEl.textContent = String(score);
@@ -163,7 +239,9 @@
     }
 
     function open() {
+        // сначала показываем сцену: размер холста считается по её реальной рамке
         overlay.hidden = false;
+        layout();
         mode = 'play';
         score = 0;
         combo = 0;
@@ -403,23 +481,38 @@
         const bp = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
         drawSky(now);
         drawRidge();
-        drawTotem(72, 0.86, now);
-        drawTotem(806, 0.78, now);
+        drawTotem(W * (portrait ? 0.048 : TOTEM_L), portrait ? 0.68 : 0.86, now);
+        drawTotem(W * (portrait ? 0.952 : TOTEM_R), portrait ? 0.62 : 0.78, now);
         drawFloor(now, bp);
         g.save();
         if (shake > 0.2) {
             g.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
         }
         drawRunes(now, bp);
-        drawShaman(now, bp);
+        scaled(function () { drawShaman(now, bp); });
         drawEffects(now);
         drawDust(now);
         g.restore();
-        drawBeatRing(now);
+        scaled(function () { drawBeatRing(now); });
         drawMiss(now);
         drawJudgment(now);
         drawBankFlash(now);
         drawHint(now);
+    }
+
+    // сцена вокруг ног шамана масштабируется целиком, чтобы на узком экране
+    // фигура и бубен были крупными; руны остаются в своих точках
+    function scaled(fn) {
+        if (shamanScale === 1) {
+            fn();
+            return;
+        }
+        g.save();
+        g.translate(CX, GROUND);
+        g.scale(shamanScale, shamanScale);
+        g.translate(-CX, -GROUND);
+        fn();
+        g.restore();
     }
 
     function drawSky(now) {
@@ -440,7 +533,7 @@
             g.fill();
         }
 
-        const halo = g.createRadialGradient(CX, 300, 40, CX, 330, 460);
+        const halo = g.createRadialGradient(CX, GROUND - 168, 40, CX, GROUND - 138, GROUND * 0.98);
         halo.addColorStop(0, 'rgba(255,146,64,.12)');
         halo.addColorStop(0.5, 'rgba(120,180,190,.04)');
         halo.addColorStop(1, 'rgba(0,0,0,0)');
@@ -459,11 +552,11 @@
         g.fillStyle = '#080b0c';
         g.fill();
         // чуть более светлая полоса тумана у самой кромки леса
-        const fog = g.createLinearGradient(0, 244, 0, 370);
+        const fog = g.createLinearGradient(0, GROUND - 224, 0, GROUND - 98);
         fog.addColorStop(0, 'rgba(120,140,160,.10)');
         fog.addColorStop(1, 'rgba(120,140,160,0)');
         g.fillStyle = fog;
-        g.fillRect(0, 244, W, 126);
+        g.fillRect(0, GROUND - 224, W, 126);
     }
 
     function drawTotem(x, scale, now) {
@@ -511,6 +604,8 @@
 
     function drawFloor(now, bp) {
         const cy = GROUND + 46;
+        g.fillStyle = '#100b08';
+        g.fillRect(0, GROUND - 4, W, H - GROUND + 4);
         g.save();
         g.beginPath();
         g.ellipse(CX, cy, 560, 168, 0, 0, 7);
@@ -1249,7 +1344,8 @@
     // за ладонями в самый момент удара
     function drawBeatRing(now) {
         const bp = (((now - beatBase) % BEAT) + BEAT) % BEAT / BEAT;
-        const RING = DRUM_R + 22;
+        // бубен рисуется крупнее вокруг фигуры, кольцо такта повторяет его размер
+        const RING = DRUM_R * shamanScale + 22;
         const goodHalf = RHYTHM_GOOD / BEAT;
         const perfHalf = RHYTHM_PERFECT / BEAT;
         const top = -Math.PI / 2;
@@ -1257,7 +1353,7 @@
         const inGood = dist <= goodHalf;
         const inPerfect = dist <= perfHalf;
         g.save();
-        g.translate(DRUM_X, DRUM_Y);
+        g.translate(DRUM_X, GROUND + (DRUM_Y - GROUND) * shamanScale);
 
         g.strokeStyle = 'rgba(130,240,255,.22)';
         g.lineWidth = 2;
@@ -1389,7 +1485,7 @@
             g.fillStyle = 'rgba(160,250,255,.92)';
             g.font = '700 22px "PT Serif", Georgia, serif';
             g.textAlign = 'center';
-            g.fillText('×' + combo, CX, 96 - ca * 18);
+            g.fillText('×' + combo, CX, (portrait ? GROUND + 42 : 96) - ca * 18);
             g.globalAlpha = 1;
         }
     }
@@ -1421,7 +1517,7 @@
         const alpha = age < 0.62 ? 1 : 1 - (age - 0.62) / 0.38;
         g.save();
         g.globalAlpha = Math.max(0, alpha);
-        g.translate(CX, 102 - age * 14);
+        g.translate(CX, JUDGE_Y - age * 14);
         g.scale(pop, pop);
         g.textAlign = 'center';
         g.textBaseline = 'middle';
@@ -1462,9 +1558,9 @@
         const a = Math.min(1, (hintUntil - now) / 700);
         g.globalAlpha = a * 0.85;
         g.fillStyle = '#e8cfa9';
-        g.font = '400 18px "PT Serif", Georgia, serif';
+        g.font = '400 ' + (portrait ? 21 : 18) + 'px "PT Serif", Georgia, serif';
         g.textAlign = 'center';
-        g.fillText(G.hintShort, CX, 508);
+        g.fillText(G.hintShort, CX, portrait ? H - 24 : H - 32);
         g.globalAlpha = 1;
     }
 
@@ -1513,6 +1609,24 @@
     });
 
     canvas.setAttribute('tabindex', '0');
+    layout();
+    let resizeTimer = 0;
+
+    // поворот телефона, спрятанная адресная строка и первая отрисовка сцены
+    // меняют рамку холста — пересчитываем её по факту, а не по окну
+    function scheduleLayout() {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(function () {
+            layout();
+            paintStats();
+        }, 140);
+    }
+
+    window.addEventListener('resize', scheduleLayout);
+    window.addEventListener('orientationchange', scheduleLayout);
+    if (typeof ResizeObserver === 'function') {
+        new ResizeObserver(scheduleLayout).observe(stage);
+    }
     paintStats();
     A.game = {open: open, close: close, syncSound: syncSound};
 })();

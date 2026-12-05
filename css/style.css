@@ -664,18 +664,27 @@ body::after {
 }
 
 #gSoundWarn {
+    position: absolute;
+    z-index: 3;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 8px 12px;
-    padding: 8px 14px;
+    gap: 7px 11px;
+    max-width: calc(100% - 20px);
+    padding: 7px 12px;
     text-align: center;
-    border-bottom: 1px solid rgba(255, 140, 80, .3);
-    background: rgba(150, 62, 26, .16);
+    border: 1px solid rgba(255, 140, 80, .35);
+    border-radius: 3px;
+    background: rgba(38, 16, 8, .88);
+    box-shadow: 0 6px 22px rgba(0, 0, 0, .5);
     color: #ffc9a0;
-    font-size: 11px;
-    letter-spacing: .12em;
+    font-size: 10px;
+    line-height: 1.25;
+    letter-spacing: .1em;
     text-transform: uppercase;
 }
 
@@ -716,10 +725,6 @@ body::after {
     touch-action: none;
     cursor: crosshair;
     outline: none;
-}
-
-#gameCard.has-warn #shaman {
-    max-height: calc(100dvh - 200px);
 }
 
 #gOverlay {
@@ -1163,34 +1168,62 @@ body::after {
 
     #gameCard {
         width: 100%;
+        height: 100dvh;
         max-height: 100dvh;
         border: 0;
         border-radius: 0;
     }
 
+    #gStage {
+        flex: 1 1 auto;
+        min-height: 0;
+        align-items: center;
+    }
+
     #gameTop {
-        grid-template-columns: 1fr auto;
-        gap: 10px;
-        padding: 9px 14px;
-    }
-
-    .gStats {
-        justify-self: start;
-        gap: 20px;
-    }
-
-    .gStat b {
-        font-size: 18px;
-    }
-
-    #gameTop #gBank {
-        height: 36px;
-        padding: 0 14px;
-        min-width: 0;
+        grid-template-columns: auto 1fr auto;
+        gap: 9px;
+        padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
     }
 
     .gName {
-        display: none;
+        font-size: 10px;
+        letter-spacing: .14em;
+    }
+
+    .gStats {
+        justify-self: center;
+        gap: 18px;
+    }
+
+    .gStat {
+        font-size: 8px;
+        letter-spacing: .1em;
+        gap: 2px;
+    }
+
+    .gStat b {
+        font-size: 20px;
+    }
+
+    #gameTop #gBank {
+        height: 34px;
+        padding: 0 12px;
+        min-width: 0;
+        font-size: 11px;
+        letter-spacing: .06em;
+    }
+
+    #gSoundWarn {
+        top: 8px;
+        font-size: 9px;
+        gap: 5px 8px;
+        padding: 6px 10px;
+    }
+
+    #gSoundWarn button {
+        font-size: 9px;
+        padding: 2px 8px;
     }
 
     #gOverlay p {
@@ -1200,6 +1233,8 @@ body::after {
     #gameBottom {
         flex-direction: column;
         gap: 4px;
+        padding: 7px 14px calc(7px + env(safe-area-inset-bottom));
+        font-size: 10px;
     }
 
     #adminCard {
@@ -1226,6 +1261,53 @@ body::after {
 
     #flash {
         bottom: calc(84px + env(safe-area-inset-bottom));
+    }
+}
+
+/* вертикальный телефон: холст игры занимает всю сцену, а его разрешение
+   js/game.js считает по её точным пропорциям — рисунок не растягивается */
+@media (max-width: 560px) and (orientation: portrait) {
+    /* строка с очками и серией: без названия, чтобы ничего не сжималось */
+    #gameTop {
+        grid-template-columns: 1fr auto;
+        gap: 8px;
+        padding: calc(8px + env(safe-area-inset-top)) 12px 8px;
+    }
+
+    .gName {
+        display: none;
+    }
+
+    .gStats {
+        justify-self: start;
+        gap: 20px;
+    }
+
+    #gStage {
+        flex: 1 1 0;
+        min-height: 0;
+        overflow: hidden;
+        align-items: stretch;
+    }
+
+    #shaman {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        max-width: none;
+        max-height: none;
+        margin: 0;
+    }
+}
+
+@media (max-width: 365px) {
+    .gName {
+        display: none;
+    }
+
+    .gStats {
+        gap: 14px;
     }
 }
 
