@@ -82,10 +82,33 @@
     return t;
   };
 
+  // шероховатая кора/листва: нейтральный шум, чтобы узор лёг поверх цветов вершин
+  A.barkTexture = function () {
+    const size = 128;
+    const c = document.createElement('canvas');
+    c.width = c.height = size;
+    const ctx = c.getContext('2d');
+    const img = ctx.createImageData(size, size);
+    for (let y = 0; y < size; y++) {
+      for (let x = 0; x < size; x++) {
+        const n = A.noise3(x * 0.07, y * 0.07, 3.1) * 0.5
+               + A.noise3(x * 0.13, y * 0.13, 7.2) * 0.25 + 0.25;
+        const v = Math.round((0.82 + n * 0.18) * 255);
+        const i = (y * size + x) * 4;
+        img.data[i] = v; img.data[i + 1] = v; img.data[i + 2] = v; img.data[i + 3] = 255;
+      }
+    }
+    ctx.putImageData(img, 0, 0);
+    const t = new THREE.CanvasTexture(c);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    return t;
+  };
+
   A.tex = {
     glow: A.radialTexture([[0, 'rgba(255,236,190,1)'], [0.2, 'rgba(255,166,80,.72)'], [1, 'rgba(255,110,30,0)']]),
     ember: A.radialTexture([[0, 'rgba(255,255,255,1)'], [0.3, 'rgba(255,190,120,.55)'], [1, 'rgba(255,140,60,0)']]),
-    mist: A.radialTexture([[0, 'rgba(150,168,190,.5)'], [0.5, 'rgba(110,128,150,.18)'], [1, 'rgba(80,95,115,0)']])
+    mist: A.radialTexture([[0, 'rgba(150,168,190,.5)'], [0.5, 'rgba(110,128,150,.18)'], [1, 'rgba(80,95,115,0)']]),
+    bark: A.barkTexture()
   };
   A.tex.flame = A.flameTexture();
 

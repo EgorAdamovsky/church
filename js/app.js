@@ -1374,12 +1374,15 @@
     // Всё сливается в один буфер вершин, поэтому сотни деревьев — один вызов отрисовки
     (function forest() {
         const rr = A.mulberry32(5150);
-        const pos = [], col = [];
+        const pos = [], col = [], uvs = [];
 
         function tri(ax, ay, az, bx, by, bz, cx, cy, cz, c, s) {
             pos.push(ax, ay, az, bx, by, bz, cx, cy, cz);
             const r = c.r * s, g = c.g * s, b = c.b * s;
             col.push(r, g, b, r, g, b, r, g, b);
+            uvs.push(ax * 0.12 + az * 0.05, ay * 0.18,
+                     bx * 0.12 + bz * 0.05, by * 0.18,
+                     cx * 0.12 + cz * 0.05, cy * 0.18);
         }
 
         // базис, перпендикулярный оси: чтобы сук торчал куда надо
@@ -1600,10 +1603,11 @@
         const geo = new THREE.BufferGeometry();
         geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
         geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+        geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
         geo.computeVertexNormals();
         const mesh = new THREE.Mesh(geo, surfaceMat({
             vertexColors: true, roughness: 1, metalness: 0,
-            side: THREE.DoubleSide
+            side: THREE.DoubleSide, map: A.tex.bark
         }));
         mesh.frustumCulled = true;
         mesh.castShadow = true;
