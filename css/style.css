@@ -166,8 +166,9 @@ body::after {
 
 #startForm .count {
     display: flex;
-    /* подпись и число — на одной строке: центрирование по коробкам роняло ноль на 1 px */
-    align-items: baseline;
+    /* center, а не baseline: строка здесь одна, и baseline прижимал её к верху
+       растянутой ячейки — вся пара стояла на 4 px выше левого «ПОСЛАНИЕ» */
+    align-items: center;
     justify-content: center;
     padding: 15px 20px;
     border-left: 1px solid rgba(255, 180, 100, .18);
