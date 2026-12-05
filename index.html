@@ -8,7 +8,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover"/>
     <meta name="theme-color" content="#08090d"/>
     <title data-str="pageTitle">Алтарь</title>
-    <link rel="stylesheet" href="css/style.css?v=130"/>
+    <link rel="stylesheet" href="css/style.css?v=132"/>
 </head>
 <body>
 <div id="scene"></div>
@@ -21,6 +21,7 @@
         <span id="altarName"></span>
     </button>
     <button id="altarShare" type="button" data-str="altars.share">поделиться</button>
+    <button id="feedbackBtn" type="button" data-str="feedback.btn">отзыв</button>
 </div>
 
 <button id="startForm" type="button">
@@ -118,6 +119,35 @@
     </div>
 </div>
 
+<div id="welcome" hidden>
+    <div id="welcomeCard" class="leather">
+        <div class="admHeadRow">
+            <div class="admTitle" data-str="welcome.title">как это работает</div>
+            <button id="welcomeClose" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
+        </div>
+        <ul id="welcomeList">
+            <li data-str="welcome.one">камень один, а мест на нём двадцать</li>
+            <li data-str="welcome.two">записка горит от дня до тридцати дней</li>
+            <li data-str="welcome.three">свечка стоит очков духов</li>
+            <li data-str="welcome.four">свой алтарь можно создать и отправить ссылкой</li>
+            <li data-str="welcome.five">в игре руны вспыхивают на удар бубна</li>
+            <li data-str="welcome.six">что не так или чего не хватает — кнопка «отзыв» рядом с алтарём</li>
+        </ul>
+        <button id="welcomeOk" type="button" data-str="welcome.ok">понятно</button>
+    </div>
+</div>
+
+<div id="feedbackModal" hidden>
+    <form id="feedbackCard" class="leather" autocomplete="off">
+        <div class="admHeadRow">
+            <div class="admTitle" data-str="feedback.title">отзыв</div>
+            <button id="feedbackClose" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
+        </div>
+        <textarea id="feedbackText" maxlength="600" rows="4" placeholder="что не так или чего не хватает" data-str-placeholder="feedback.placeholder"></textarea>
+        <button id="feedbackSend" type="submit" data-str="feedback.send">отправить</button>
+    </form>
+</div>
+
 <div id="flash"></div>
 
 <div id="game" hidden>
@@ -153,10 +183,10 @@
 </div>
 
 <script src="vendor/three.min.js?v=102"></script>
-<script src="js/strings.js?v=104"></script>
+<script src="js/strings.js?v=105"></script>
     <script src="js/gen.js?v=116"></script>
-<script src="js/audio.js?v=116"></script>
-    <script src="js/game.js?v=127"></script>
-    <script src="js/app.js?v=121"></script>
+<script src="js/audio.js?v=118"></script>
+    <script src="js/game.js?v=128"></script>
+    <script src="js/app.js?v=124"></script>
 </body>
 </html>

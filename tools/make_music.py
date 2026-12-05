@@ -393,7 +393,7 @@ def main():
     game = render_track(
         seconds=seconds + tail, seed=29, tempo=100,
         drum_map=drum_map_game(100), melody=melody_game(100, seconds),
-        drum_level=1.15, flute_level=1.25, wind_level=0.4, drone_level=0.6, rattle_level=1.1
+        drum_level=1.1, flute_level=1.5, wind_level=0.4, drone_level=0.6, rattle_level=1.1
     )
     n = int(seconds * SR)
     wrap = int(tail * SR)

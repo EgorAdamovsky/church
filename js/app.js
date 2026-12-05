@@ -81,6 +81,12 @@
     const altarCreate = $('altarCreate');
     const altarNewName = $('altarNewName');
     const altarNewBtn = $('altarNewBtn');
+    const feedbackBtn = $('feedbackBtn');
+    const feedbackModal = $('feedbackModal');
+    const feedbackCard = $('feedbackCard');
+    const feedbackText = $('feedbackText');
+    const feedbackSend = $('feedbackSend');
+    const welcomeModal = $('welcome');
 
     // алтари: общий камень один, но у каждого своё имя и свои 20 мест
     const DEFAULT_ALTAR = 'main';
@@ -2320,20 +2326,22 @@
         clearTimeout(armedTimer);
         if (armed && armed.btn) {
             armed.btn.classList.remove('arm');
-            armed.btn.textContent = S.admin.delete;
+            armed.btn.textContent = armed.label || S.admin.delete;
             armed.btn.disabled = false;
         }
         armed = null;
     }
 
-    function armDelete(id, btn) {
-        if (armed && armed.id === id) {
+    // одно подтверждение на всё хранилище: записки, отзывы, алтари
+    function armDelete(id, btn, run, label) {
+        if (armed && armed.id === id && armed.run === run) {
+            const fire = run;
             resetArmed();
-            deleteAdminNote(id, btn);
+            fire(id, btn);
             return;
         }
         resetArmed();
-        armed = {id, btn};
+        armed = {id, btn, run, label: label || S.admin.delete};
         btn.classList.add('arm');
         btn.textContent = S.admin.confirm;
         armedTimer = setTimeout(resetArmed, 3000);
@@ -2420,10 +2428,80 @@
         del.type = 'button';
         del.className = 'admDel';
         del.textContent = S.admin.delete;
-        del.addEventListener('click', () => armDelete(row.id, del));
+        del.addEventListener('click', () => armDelete(row.id, del, deleteAdminNote));
 
         wrap.append(body, del);
         return wrap;
+    }
+
+    function admFeedbackRow(f) {
+        const wrap = document.createElement('div');
+        wrap.className = 'admRow';
+
+        const body = document.createElement('div');
+        body.className = 'admBody';
+
+        const tx = document.createElement('div');
+        tx.className = 'admText';
+        tx.textContent = f.text;
+
+        const mt = document.createElement('div');
+        mt.className = 'admMeta';
+        mt.textContent = admDate(f.createdAt)
+            + (f.altar ? ' · ' + admAltarLabel(f.altar, admCache.altarNames) : '');
+
+        body.append(tx, mt);
+
+        const del = document.createElement('button');
+        del.type = 'button';
+        del.className = 'admDel';
+        del.textContent = S.admin.delete;
+        del.addEventListener('click', () => armDelete(f.id, del, deleteAdminFeedback));
+
+        wrap.append(body, del);
+        return wrap;
+    }
+
+    async function deleteAdminFeedback(id, btn) {
+        btn.disabled = true;
+        btn.textContent = S.admin.deleting;
+        try {
+            const r = await fetch(DB + '/feedback/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            if (!r.ok) throw new Error('http');
+            if (admCache) {
+                admCache.feedback = admCache.feedback.filter(f => f.id !== id);
+                paintAdmin();
+            }
+            flash(S.admin.feedbackDeleted);
+        } catch (_) {
+            btn.disabled = false;
+            btn.textContent = S.admin.delete;
+            flash(S.admin.flash.deleteFail);
+        }
+    }
+
+    async function deleteAltar(id, btn) {
+        if (!admCache || !admCache.altarNames[id] || id === DEFAULT_ALTAR) return;
+        btn.disabled = true;
+        btn.textContent = S.admin.deleting;
+        try {
+            const r = await fetch(DB + '/altars/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            if (!r.ok) throw new Error('http');
+            delete admCache.altarNames[id];
+            paintAdmin();
+            flash(S.admin.altarDeleted);
+            if (!altarsModal.hidden) renderAltars();
+            // стоим на удалённом алтаре — уводим на первый, он есть всегда
+            if (id === currentAltar) {
+                setTimeout(() => {
+                    location.href = altarLink(DEFAULT_ALTAR);
+                }, 700);
+            }
+        } catch (_) {
+            btn.disabled = false;
+            btn.textContent = S.admin.altarDelete;
+            flash(S.admin.altarDeleteFail);
+        }
     }
 
     function paintStats() {
@@ -2456,7 +2534,6 @@
             d.id = 'admEmpty';
             d.textContent = rows.length ? S.admin.noMatch : S.admin.empty;
             admList.append(d);
-            return;
         }
 
         const groups = new Map();
@@ -2464,6 +2541,13 @@
             if (!groups.has(row.altar)) groups.set(row.altar, []);
             groups.get(row.altar).push(row);
         });
+        // пустой алтарь записок не имеет, но должен быть в списке:
+        // иначе его не видно и не удалить
+        if (admFilter === 'all' && !q) {
+            Object.keys(altarNames).forEach(id => {
+                if (!groups.has(id)) groups.set(id, []);
+            });
+        }
 
         // сверху алтари с горящими свечками, потом по количеству записей
         const order = Array.from(groups.keys()).sort((x, y) => {
@@ -2497,7 +2581,20 @@
             gmeta.textContent = S.format(S.admin.group, {
                 active: active, total: items.length, taken: taken, spots: SPOTS.length
             });
-            head.append(gname, gmeta);
+
+            const right = document.createElement('span');
+            right.className = 'admGroupRight';
+            right.append(gmeta);
+            // удалить можно только настоящий алтарь из списка (не первый и не осиротевшие записки)
+            if (altarNames[id] && id !== DEFAULT_ALTAR) {
+                const adel = document.createElement('button');
+                adel.type = 'button';
+                adel.className = 'admAltarDel';
+                adel.textContent = S.admin.altarDelete;
+                adel.addEventListener('click', () => armDelete(id, adel, deleteAltar, S.admin.altarDelete));
+                right.append(adel);
+            }
+            head.append(gname, right);
 
             const body = document.createElement('div');
             body.className = 'admGroupBody';
@@ -2506,6 +2603,28 @@
             group.append(head, body);
             admList.append(group);
         });
+
+        // отзывы идут отдельной лентой внизу: фильтр и поиск относятся к запискам
+        if (admFilter === 'all' && !q) {
+            const sec = document.createElement('section');
+            sec.className = 'admGroup';
+            const fh = document.createElement('header');
+            fh.className = 'admGroupHead';
+            const fn = document.createElement('b');
+            fn.className = 'admGroupName';
+            fn.textContent = S.admin.feedbackTitle;
+            const fm = document.createElement('span');
+            fm.className = 'admGroupMeta';
+            fm.textContent = admCache.feedback.length
+                ? String(admCache.feedback.length)
+                : S.admin.feedbackEmpty;
+            fh.append(fn, fm);
+            const fb = document.createElement('div');
+            fb.className = 'admGroupBody';
+            admCache.feedback.forEach(f => fb.append(admFeedbackRow(f)));
+            sec.append(fh, fb);
+            admList.append(sec);
+        }
 
         admList.scrollTop = Math.min(top, admList.scrollHeight);
     }
@@ -2529,6 +2648,23 @@
             } catch (_) {
                 altarNames = {};
             }
+            let feedback = [];
+            try {
+                const fr = await fetch(DB + '/feedback.json', {cache: 'no-store'});
+                const data2 = fr.ok ? ((await fr.json()) || {}) : {};
+                feedback = Object.keys(data2).map(id => {
+                    const f = data2[id] || {};
+                    return {
+                        id,
+                        text: typeof f.text === 'string' ? f.text : '',
+                        createdAt: Number(f.createdAt),
+                        altar: typeof f.altar === 'string' ? f.altar : ''
+                    };
+                }).filter(f => f.text)
+                    .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+            } catch (_) {
+                feedback = [];
+            }
             const now = Date.now();
             const rows = Object.keys(data).map(id => {
                 const n = data[id] || {};
@@ -2548,7 +2684,7 @@
                 };
             }).sort((a, b) => (Number(b.active) - Number(a.active)) || (b.createdAt - a.createdAt));
 
-            admCache = {rows, altarNames};
+            admCache = {rows, altarNames, feedback};
             paintStats();
             paintAdmin();
         } catch (_) {
@@ -2826,6 +2962,91 @@
             altarNewBtn.disabled = false;
             altarNewBtn.textContent = S.altars.create;
             flash(S.altars.createFail);
+        }
+    });
+
+    // ---------- первый заход и отзывы ----------
+    const WELCOME_KEY = 'altar.welcome';
+
+    function openWelcome() {
+        welcomeModal.hidden = false;
+    }
+
+    function closeWelcome() {
+        welcomeModal.hidden = true;
+        try {
+            localStorage.setItem(WELCOME_KEY, '1');
+        } catch (_) {
+        }
+    }
+
+    // один раз на устройство: что здесь вообще можно делать
+    function maybeWelcome() {
+        let seen = false;
+        try {
+            seen = !!localStorage.getItem(WELCOME_KEY);
+        } catch (_) {
+            seen = false;
+        }
+        if (seen) return;
+        if (!adminLock.hidden || !adminPanel.hidden || !altarsModal.hidden || !formModal.hidden) return;
+        openWelcome();
+    }
+
+    function openFeedback() {
+        feedbackModal.hidden = false;
+        if (A.audio) A.audio.tick(0.04);
+    }
+
+    function closeFeedback() {
+        feedbackModal.hidden = true;
+    }
+
+    feedbackBtn.addEventListener('click', openFeedback);
+    $('feedbackClose').addEventListener('click', closeFeedback);
+    $('welcomeClose').addEventListener('click', closeWelcome);
+    $('welcomeOk').addEventListener('click', closeWelcome);
+    welcomeModal.addEventListener('pointerdown', e => {
+        if (e.target === welcomeModal) closeWelcome();
+    });
+    feedbackModal.addEventListener('pointerdown', e => {
+        if (e.target === feedbackModal) closeFeedback();
+    });
+
+    feedbackCard.addEventListener('submit', async e => {
+        e.preventDefault();
+        if (feedbackSend.disabled) return;
+        const text = feedbackText.value.trim().replace(/\s+/g, ' ');
+        if (text.length < 3) {
+            flash(S.feedback.empty);
+            feedbackText.focus();
+            return;
+        }
+        if (unclean(text)) {
+            flash(S.feedback.banned);
+            return;
+        }
+        feedbackSend.disabled = true;
+        feedbackSend.textContent = S.feedback.sending;
+        try {
+            const r = await fetch(DB + '/feedback.json', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    text: text.slice(0, 600),
+                    altar: currentAltar,
+                    createdAt: {'.sv': 'timestamp'}
+                })
+            });
+            if (!r.ok) throw new Error('http');
+            feedbackText.value = '';
+            closeFeedback();
+            flash(S.feedback.sent);
+        } catch (_) {
+            flash(S.feedback.fail);
+        } finally {
+            feedbackSend.disabled = false;
+            feedbackSend.textContent = S.feedback.send;
         }
     });
 
@@ -3231,6 +3452,14 @@
             closeAltars();
             return;
         }
+        if (!welcomeModal.hidden) {
+            closeWelcome();
+            return;
+        }
+        if (!feedbackModal.hidden) {
+            closeFeedback();
+            return;
+        }
         if (!formModal.hidden) {
             closeForm();
             return;
@@ -3445,6 +3674,7 @@
         await resolveAltar();
         paintAltarName();
         await load();
+        maybeWelcome();
     })();
     setInterval(() => {
         if (!document.hidden) load();

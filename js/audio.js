@@ -8,7 +8,7 @@
   // два готовых трека, собранных tools/make_music.py из бубна, флейты, трещоток и ветра
   const MUSIC = {
     path: {url: 'audio/ritual-path.mp3', gain: 0.5, loading: false, failed: false},
-    drums: {url: 'audio/ritual-drums.mp3?v=11', gain: 1.0, loading: false, failed: false}
+    drums: {url: 'audio/ritual-drums.mp3?v=12', gain: 1.0, loading: false, failed: false}
   };
   const nodes = {};
   let musicTarget = 'path';
@@ -274,7 +274,7 @@
       });
   }
 
-  function applyMix(immediate) {
+  function applyMix(immediate, fast) {
     if (!ctx) return;
     Object.keys(MUSIC).forEach(key => {
       const n = nodes[key];
@@ -283,11 +283,8 @@
       const target = want ? MUSIC[key].gain : 0.0001;
       const now = ctx.currentTime;
       n.gain.gain.cancelScheduledValues(now);
-      if (immediate) {
-        n.gain.gain.setTargetAtTime(target, now, 1.6);
-      } else {
-        n.gain.gain.setTargetAtTime(target, now, want ? 1.1 : 0.6);
-      }
+      const tau = fast ? 0.12 : (immediate ? 1.6 : (want ? 1.1 : 0.6));
+      n.gain.gain.setTargetAtTime(target, now, tau);
     });
   }
 
@@ -406,7 +403,12 @@
     startGameTrack, clock,
     gameMode(on) {
       loopPaused = !!on;
-      setTrack(on ? 'drums' : 'path');
+      musicTarget = on ? 'drums' : 'path';
+      if (!ctx || !enabled) return;
+      ensureTrack(on ? 'drums' : 'path');
+      if (on) ensureTrack('path');
+      // в игре фон глохнет почти сразу: иначе мелодия тонет в старой музыке
+      applyMix(false, !!on);
       if (on) {
         startGameTrack();
         // если трек уже загружен — сразу ставим громкость

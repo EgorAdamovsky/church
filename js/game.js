@@ -431,7 +431,7 @@
             A.audio.strike((r.big ? 1.25 : 1) + Math.min(0.35, combo * 0.02), r.big);
             if (A.audio.rhythm) A.audio.rhythm(rhythmBonus);
             if (combo % 6 === 0) A.audio.rattle(0.08);
-            if (r.big) A.audio.flute(293.7, 0.7, 0.05);
+            // живая флейта поверх трека спорила с его мелодией — её ведёт сам трек
         }
         paintStats();
         hintUntil = 0;
