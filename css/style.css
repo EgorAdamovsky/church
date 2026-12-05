@@ -344,6 +344,7 @@ body::after {
 }
 
 #panelHead {
+    position: relative;
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -380,9 +381,12 @@ body::after {
 }
 
 #closeForm {
+    /* в потоке шапки: центр крестика совпадает с центром её строки на любом
+       брейкпоинте — раньше top: 14px от панели оставлял его на 10 px выше */
     position: absolute;
-    top: 14px;
-    right: 14px;
+    top: 50%;
+    right: 0;
+    transform: translateY(-50%);
     z-index: 4;
     width: 36px;
     height: 36px;
