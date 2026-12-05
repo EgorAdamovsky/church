@@ -6,3 +6,7 @@ tools/__pycache__/
 .idea/
 .DS_Store
 пароль.txt
+
+# локальные/служебные файлы
+REQUIREMENTS.md
+_phonetest.html
