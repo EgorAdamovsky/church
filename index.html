@@ -9,14 +9,22 @@
     <meta name="theme-color" content="#08090d"/>
     <title data-str="pageTitle">Алтарь</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2"/>
-    <link rel="stylesheet" href="css/style.css?v=134"/>
+    <link rel="stylesheet" href="css/style.css?v=138"/>
 </head>
 <body>
 <div id="scene"></div>
 <button id="sound" type="button" aria-label="Звук" title="звук" data-str-aria="sound.label" data-str-title="sound.titleOn">♪</button>
 <button id="helpBtn" type="button" aria-label="Подсказка" title="как это работает">?</button>
 <button id="adminEntry" type="button" aria-label="Хранилище" title="хранилище" data-str-aria="admin.label" data-str-title="admin.label">⚙</button>
-<div id="tip"><span id="who"></span><span id="what"></span><span id="tipBurn"></span></div>
+<div id="tip">
+    <span id="who"></span>
+    <span id="tipBlessed" hidden data-str="tip.blessed"></span>
+    <span id="what"></span>
+    <div id="tipFoot">
+        <span id="tipBurn"></span>
+        <span id="tipLikes"><b id="likeCount"></b><button id="likeBtn" type="button">одобряю</button></span>
+    </div>
+</div>
 
 <div id="altarBar">
     <button id="altarListBtn" type="button" data-str-title="altars.label">
@@ -130,10 +138,13 @@
         <ul id="welcomeList">
             <li data-str="welcome.one">камень один, а мест на нём двадцать</li>
             <li data-str="welcome.two">записка горит от дня до тридцати дней</li>
-            <li data-str="welcome.three">свечка стоит очков духов</li>
-            <li data-str="welcome.four">свой алтарь можно создать и отправить ссылкой</li>
-            <li data-str="welcome.five">в игре руны вспыхивают на удар бубна</li>
-            <li data-str="welcome.six">что не так или чего не хватает — кнопка «отзыв» рядом с алтарём</li>
+            <li data-str="welcome.three">навёл на свечку и нажал «одобряю» — один человек, один голос</li>
+            <li data-str="welcome.four">за каждое одобрение у подножия ложится цветок, до десяти, и свечка горит дольше</li>
+            <li data-str="welcome.five">благословлённая хозяином свечка горит синим огнём и ярче остальных</li>
+            <li data-str="welcome.six">свечка стоит очков духов</li>
+            <li data-str="welcome.seven">в игре руны вспыхивают на удар бубна</li>
+            <li data-str="welcome.eight">свой алтарь можно создать и отправить ссылкой</li>
+            <li data-str="welcome.nine">что не так или чего не хватает — кнопка «отзыв» рядом с алтарём</li>
         </ul>
         <button id="welcomeOk" type="button" data-str="welcome.ok">понятно</button>
     </div>
@@ -185,10 +196,10 @@
 </div>
 
 <script src="vendor/three.min.js?v=102"></script>
-<script src="js/strings.js?v=106"></script>
-    <script src="js/gen.js?v=119"></script>
+<script src="js/strings.js?v=114"></script>
+    <script src="js/gen.js?v=134"></script>
 <script src="js/audio.js?v=122"></script>
     <script src="js/game.js?v=132"></script>
-    <script src="js/app.js?v=134"></script>
+    <script src="js/app.js?v=147"></script>
 </body>
 </html>

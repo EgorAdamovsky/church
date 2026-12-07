@@ -258,11 +258,45 @@
     inner.position.y = 0.105;
     inner.renderOrder = 4;
     flame.add(inner);
+
+    // синий всполох благословлённой свечки: лежит в огне и обычно погашен
+    const blue = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: A.tex.flame, color: 0x2b62e8, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    blue.scale.set(0.44, 0.62, 1);
+    blue.position.y = 0.2;
+    blue.renderOrder = 5;
+    flame.add(blue);
+
+    // синее сияние вокруг огня — видно издалека, что свечка не простая
+    const aura = new THREE.Sprite(new THREE.SpriteMaterial({
+      map: A.tex.glow, color: 0x1f4ed8, transparent: true, opacity: 0,
+      blending: THREE.AdditiveBlending, depthWrite: false
+    }));
+    aura.scale.set(1.5, 1.5, 1);
+    aura.position.y = 0.16;
+    aura.renderOrder = 2;
+    flame.add(aura);
+
+    // синее кольцо на камне вокруг благословлённой свечки
+    const mark = new THREE.Mesh(
+      new THREE.RingGeometry(0.3, 0.4, 26),
+      new THREE.MeshBasicMaterial({
+        color: 0x3d7dff, transparent: true, opacity: 0, side: THREE.DoubleSide,
+        depthWrite: false, blending: THREE.AdditiveBlending
+      })
+    );
+    mark.rotation.x = -Math.PI / 2;
+    mark.position.y = 0.008;
+    mark.renderOrder = 1;
+    group.add(mark);
+
     group.add(flame);
 
     return {
       group, body, geo, base, ang, hh, H, R, mat, color: baseCol,
-      puddle, drips, wick, flame, outer, inner,
+      puddle, drips, wick, flame, outer, inner, blue, aura, mark,
       seed, lean, leanA, phase: rr() * 12, melt: -1
     };
   };
@@ -343,5 +377,212 @@
     c.outer.material.opacity = (0.78 + 0.16 * p) * flick;
     c.inner.material.opacity = (0.86 + 0.12 * p) * flick;
     c.mat.emissiveIntensity = 0.03 + 0.03 * p;
+
+    // благословлённая свечка горит выше и ярче, в огне гуляют синие всполохи
+    if (c.blessed) {
+      if (!c.blessPaint) {
+        c.blessPaint = true;
+        c.outer.material.color.setHex(0x1e46cc);
+        c.inner.material.color.setHex(0x6ea8ff);
+        c.outer.material.opacity = 0.72;
+        c.inner.material.opacity = 0.6;
+      }
+      const pulse = 0.5 + 0.5 * Math.sin(t * 2.3 + c.phase) * Math.sin(t * 6.1 + c.phase * 0.7);
+      c.blue.material.opacity = 0.26 + 0.5 * pulse;
+      c.blue.scale.set(0.44 + 0.16 * pulse, 0.62 + 0.2 * pulse, 1);
+      c.aura.material.opacity = 0.2 + 0.35 * pulse;
+      c.aura.scale.set(1.5 + 0.5 * pulse, 1.5 + 0.5 * pulse, 1);
+      c.mark.material.opacity = 0.14 + 0.18 * pulse;
+      c.mark.scale.setScalar(1 + 0.12 * pulse);
+      c.flame.scale.multiplyScalar(1.3);
+    } else if (c.blessPaint) {
+      c.blessPaint = false;
+      c.outer.material.color.setHex(0xff8a2a);
+      c.inner.material.color.setHex(0xfff2c8);
+      c.blue.material.opacity = 0;
+      c.aura.material.opacity = 0;
+      c.mark.material.opacity = 0;
+    }
+  };
+
+  // ---------- цветы ----------
+  // настоящие трёхмерные цветы — такие приносят к мемориалам: стебель с листьями,
+  // венчик из лепестков и сердцевина. Все цветы одной свечки — один меш
+  // с вершинными цветами, то есть один вызов отрисовки на свечку.
+  const PETAL_COLORS = [0xf2e4c0, 0xdb939a, 0xefc878, 0xd0b0cc];
+  const FLOWER_CORE = 0xb8862e;
+  const FLOWER_GREEN = 0x5e7c49;
+
+  function flowerGeometry(items) {
+    const pos = [], nrm = [], col = [];
+    const e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), nn = new THREE.Vector3();
+
+    function tri(a, b, c, color) {
+      e1.subVectors(b, a);
+      e2.subVectors(c, a);
+      nn.crossVectors(e1, e2).normalize();
+      pos.push(a.x, a.y, a.z, b.x, b.y, b.z, c.x, c.y, c.z);
+      for (let i = 0; i < 3; i++) {
+        nrm.push(nn.x, nn.y, nn.z);
+        col.push(color.r, color.g, color.b);
+      }
+    }
+
+    function quad(a, b, c, d, color) {
+      tri(a, b, c, color);
+      tri(a, c, d, color);
+    }
+
+    const UP = new THREE.Vector3(0, 1, 0);
+    const Z = new THREE.Vector3(0, 0, 1);
+
+    items.forEach(it => {
+      const s = it.s;
+      const petalCol = new THREE.Color(it.petal);
+      const coreCol = new THREE.Color(FLOWER_CORE);
+      const greenCol = new THREE.Color(FLOWER_GREEN);
+
+      const out = new THREE.Vector3(Math.cos(it.a), 0, Math.sin(it.a));
+      const base = new THREE.Vector3(it.x, 0.022, it.z);
+      // цветок просто лежит: стебель стелется по камню, головка у самой поверхности
+      const head = base.clone().addScaledVector(out, 0.18 * s);
+      head.y = (0.10 + it.h) * s;
+      const stemTop = head.clone().addScaledVector(out, -0.03 * s);
+      stemTop.y = Math.max(base.y + 0.008, head.y - 0.03 * s);
+
+      // головка лежит почти плашмя, чуть повёрнута к тому, кто смотрит на алтарь
+      const up = UP.clone().addScaledVector(out, 0.35).normalize();
+      const side = new THREE.Vector3().crossVectors(up, Z);
+      if (side.lengthSq() < 1e-4) side.crossVectors(up, new THREE.Vector3(1, 0, 0));
+      side.normalize();
+      const side2 = new THREE.Vector3().crossVectors(up, side).normalize();
+
+      // стебель: две плоские грани крест-накрест, чтобы читался с любого бока
+      const sw = 0.013 * s;
+      [side, side2].forEach(sd => {
+        quad(
+          base.clone().addScaledVector(sd, sw),
+          stemTop.clone().addScaledVector(sd, sw * 0.7),
+          stemTop.clone().addScaledVector(sd, -sw * 0.7),
+          base.clone().addScaledVector(sd, -sw),
+          greenCol
+        );
+      });
+
+      // два листа на стебле
+      [[0.34, 1], [0.62, -1]].forEach(pair => {
+        const at = base.clone().lerp(stemTop, pair[0]);
+        const dir = side.clone().multiplyScalar(pair[1]);
+        const len = 0.12 * s;
+        const tip = at.clone().addScaledVector(dir, len).addScaledVector(up, 0.055 * s);
+        const mid = at.clone().addScaledVector(dir, len * 0.5).addScaledVector(up, 0.04 * s);
+        const w = 0.033 * s;
+        quad(
+          at.clone().addScaledVector(out, w),
+          mid.clone().addScaledVector(out, w * 0.9),
+          tip,
+          mid.clone().addScaledVector(out, -w * 0.9),
+          greenCol
+        );
+      });
+
+      // венчик: восемь лепестков, чуть поднятых над плоскостью головки
+      const nP = 8;
+      for (let k = 0; k < nP; k++) {
+        const ang = (k / nP) * Math.PI * 2 + it.spin;
+        const dir = side.clone().multiplyScalar(Math.cos(ang))
+          .addScaledVector(side2, Math.sin(ang)).normalize();
+        const perp = new THREE.Vector3().crossVectors(up, dir).normalize();
+        const len = (0.21 + it.pl) * s;
+        const w = 0.068 * s;
+        const root = head.clone().addScaledVector(dir, 0.03 * s);
+        const mid = head.clone().addScaledVector(dir, len * 0.6).addScaledVector(up, 0.026 * s);
+        const tip = head.clone().addScaledVector(dir, len).addScaledVector(up, 0.012 * s);
+        const pts = [
+          root.clone().addScaledVector(perp, w * 0.5),
+          mid.clone().addScaledVector(perp, w),
+          tip.clone().addScaledVector(perp, w * 0.45),
+          tip.clone().addScaledVector(perp, -w * 0.45),
+          mid.clone().addScaledVector(perp, -w),
+          root.clone().addScaledVector(perp, -w * 0.5)
+        ];
+        const ctr = new THREE.Vector3();
+        pts.forEach(p => ctr.add(p));
+        ctr.multiplyScalar(1 / 6);
+        for (let j = 0; j < 6; j++) tri(ctr, pts[j], pts[(j + 1) % 6], petalCol);
+      }
+
+      // сердцевина — низкий купол
+      const rc = 0.055 * s, hc = 0.05 * s;
+      const topP = head.clone().addScaledVector(up, hc);
+      const ring = [];
+      for (let k = 0; k < 7; k++) {
+        const ang = (k / 7) * Math.PI * 2;
+        ring.push(head.clone()
+          .addScaledVector(side, Math.cos(ang) * rc)
+          .addScaledVector(side2, Math.sin(ang) * rc)
+          .addScaledVector(up, -0.015 * s));
+      }
+      for (let k = 0; k < 7; k++) tri(topP, ring[(k + 1) % 7], ring[k], coreCol);
+    });
+
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute('normal', new THREE.Float32BufferAttribute(nrm, 3));
+    geo.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+    return geo;
+  }
+
+  // кладёт у свечки столько цветов, сколько у неё лайков (не больше десяти).
+  // материал общий на все свечки и живёт до конца страницы.
+  A.setFlowers = function (c, count) {
+    const total = Math.max(0, Math.round(count || 0));
+    c.likes = total;
+    if (c.flowers) {
+      c.group.remove(c.flowers);
+      c.flowers.geometry.dispose();
+      c.flowers = null;
+    }
+
+    const n = Math.min(10, total);
+    if (!n) return;
+
+    if (!A.flowerMat) {
+      A.flowerMat = new THREE.MeshStandardMaterial({
+        vertexColors: true, roughness: 0.82, metalness: 0.02,
+        side: THREE.DoubleSide, flatShading: true
+      });
+    }
+
+    const seed = A.hash(String(c.seed) + ':' + total);
+    const rr = A.mulberry32(seed);
+    const a0 = (seed % 628) / 100;
+    // цветов много — второй, сдвинутый по углу ряд, чтобы они не сбивались
+    // в одну кучу у подножия
+    const twoRings = n > 5;
+    // головка цветка выносится наружу от основания, к воску она не прижимается
+    const sBase = (n > 6 ? 0.74 : 0.95) + (n > 8 ? -0.06 : 0);
+    const items = [];
+    for (let i = 0; i < n; i++) {
+      // цветы лежат вплотную к свечке: камера обходит алтарь, и с любого бока
+      // видна своя пара, а стебли стелются по камню
+      const a = a0 + (i / n) * Math.PI * 2 + (rr() - 0.5) * 0.3;
+      const r = (twoRings && i % 2 === 1)
+        ? 0.44 + rr() * 0.10
+        : 0.29 + rr() * 0.09;
+      items.push({
+        a, x: Math.cos(a) * r, z: Math.sin(a) * r,
+        s: sBase + rr() * 0.2,
+        h: rr() * 0.07,
+        spin: rr() * 6.28,
+        pl: rr() * 0.03,
+        petal: PETAL_COLORS[(i + (seed >>> 5)) % PETAL_COLORS.length]
+      });
+    }
+
+    const mesh = new THREE.Mesh(flowerGeometry(items), A.flowerMat);
+    mesh.frustumCulled = false;
+    c.flowers = mesh;
+    c.group.add(mesh);
   };
 })();

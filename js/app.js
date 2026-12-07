@@ -4,6 +4,12 @@
     const DB = 'https://church-7e680-default-rtdb.europe-west1.firebasedatabase.app';
     const DAY = 86400000;
     const BASE_DAYS = 7;
+    // цветы-лайки: каждый цветок растягивает срок горения на десятую часть,
+    // больше десяти цветов срок не удлиняют
+    const LIKE_STEP = 0.1;
+    const LIKE_CAP = 10;
+    const LIKE_UID_KEY = 'altar.uid';
+    const LIKE_KEY = 'altar.likes';
     let MAX_LIGHT = 8;
     const ALTAR_LIFT = 0.85;
     const HILL_Y = -2.25;
@@ -53,6 +59,9 @@
     const tipWho = $('who');
     const tipWhat = $('what');
     const tipBurn = $('tipBurn');
+    const tipBlessed = $('tipBlessed');
+    const likeCount = $('likeCount');
+    const likeBtn = $('likeBtn');
     const nameInput = $('name');
     const noteInput = $('note');
     const form = $('panel');
@@ -2044,10 +2053,26 @@
     let litCandles = 0;   // сколько свечей реально горит
     let warmLevel = 0;    // плавно гаснущий тёплый свет алтаря
 
+    // лайк хранится ключом устройства: повторный лайк с него же себя перезапишет
+    function likeTotal(raw) {
+        if (typeof raw === 'number') return isFinite(raw) ? Math.max(0, Math.round(raw)) : 0;
+        return raw && typeof raw === 'object' ? Object.keys(raw).length : 0;
+    }
+
+    function likeBoost(likes) {
+        return 1 + Math.min(LIKE_CAP, Math.max(0, likes || 0)) * LIKE_STEP;
+    }
+
+    // срок с цветами: чем больше лайков, тем дольше горит свечка
+    function lifeOf(days, likes) {
+        return (days || BASE_DAYS) * DAY * likeBoost(likes);
+    }
+
     function progress(note) {
-        // высота отражает абсолютное оставшееся время (все свечи горят с одинаковой скоростью)
-        const remaining = (note.days || BASE_DAYS) * DAY - (Date.now() - Number(note.createdAt));
-        return Math.max(0.05, Math.min(1, remaining / (30 * DAY)));
+        // высота отражает оставшееся время: у свечки с цветами горение дольше
+        const life = lifeOf(note.days, note.likes);
+        const remaining = life - (Date.now() - Number(note.createdAt));
+        return Math.max(0.05, Math.min(1, remaining / Math.max(30 * DAY, life)));
     }
 
     function usedSpots() {
@@ -2104,6 +2129,8 @@
         c.group.add(proxy);
         c.pickBody = proxy;
 
+        c.blessed = note.blessed === true;
+        A.setFlowers(c, note.likes || 0);
         scene.add(c.group);
         return c;
     }
@@ -2123,6 +2150,9 @@
             c.outer.material.dispose();
             c.inner.material.dispose();
             c.drips.forEach(d => d.material.dispose());
+            c.mark.geometry.dispose();
+            c.mark.material.dispose();
+            if (c.flowers) c.flowers.geometry.dispose();
         } catch (_) {
         }
     }
@@ -2157,7 +2187,8 @@
                 if (d > bestD) { bestD = d; best = i; }
             }
             const c = free.splice(best, 1)[0];
-            const l = new THREE.PointLight(0xffb060, 0.8, 6);
+            const l = new THREE.PointLight(c.blessed ? 0x9fc8ff : 0xffb060, 0.8, c.blessed ? 7.5 : 6);
+            c.lightBlue = c.blessed === true;
             l.position.y = 1;
             // тени от свечей не стоят своей цены: убираем лишние сэмплы
             // карт теней из шейдера, луна тени отбрасывает и так
@@ -2186,7 +2217,12 @@
             if (c.light) {
                 const top = c.H * p;
                 c.light.position.y = top + 0.15;
-                c.light.intensity = (0.34 + 0.66 * p) * fl;
+                if (c.lightBlue !== c.blessed) {
+                    c.lightBlue = c.blessed === true;
+                    c.light.color.setHex(c.blessed ? 0x86baff : 0xffb060);
+                    c.light.distance = c.blessed ? 7.5 : 6;
+                }
+                c.light.intensity = (0.34 + 0.66 * p) * fl * (c.blessed ? 2.4 : 1);
             }
         });
         litCandles = lit;
@@ -2211,10 +2247,12 @@
                     name: (typeof n.name === 'string' && n.name.trim()) ? n.name.trim().slice(0, 20) : S.form.anonymous,
                     text: typeof n.text === 'string' ? n.text : '',
                     createdAt: Number(n.createdAt),
+                    likes: likeTotal(n.likes),
+                    blessed: n.blessed === true,
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
                     days
                 };
-            }).filter(n => n.altar === currentAltar && n.text && isFinite(n.createdAt) && now - n.createdAt < n.days * DAY)
+            }).filter(n => n.altar === currentAltar && n.text && isFinite(n.createdAt) && now - n.createdAt < lifeOf(n.days, n.likes))
                 .filter(n => !unclean(n.name, n.text))
                 .sort((a, b) => a.createdAt - b.createdAt);
 
@@ -2228,6 +2266,8 @@
                 const c = candles.get(n.id);
                 if (c) {
                     c.note = n;
+                    c.blessed = n.blessed === true;
+                    if (c.likes !== n.likes) A.setFlowers(c, n.likes);
                     return;
                 }
                 let spot = (n.spot >= 0 && n.spot < SPOTS.length && !used.has(n.spot)) ? n.spot : -1;
@@ -2459,14 +2499,43 @@
 
         body.append(head, tx, mt);
 
+        const bless = document.createElement('button');
+        bless.type = 'button';
+        bless.className = 'admBless' + (row.blessed ? ' on' : '');
+        bless.textContent = row.blessed ? S.admin.unbless : S.admin.bless;
+        bless.addEventListener('click', () => toggleBless(row, bless));
+
         const del = document.createElement('button');
         del.type = 'button';
         del.className = 'admDel';
         del.textContent = S.admin.delete;
         del.addEventListener('click', () => armDelete(row.id, del, deleteAdminNote));
 
-        wrap.append(body, del);
+        wrap.append(body, bless, del);
         return wrap;
+    }
+
+    async function toggleBless(row, btn) {
+        btn.disabled = true;
+        try {
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json', {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(row.blessed ? null : true)
+            });
+            if (!r.ok) throw new Error('http');
+            row.blessed = !row.blessed;
+            if (admCache) {
+                const inCache = admCache.rows.find(x => x.id === row.id);
+                if (inCache) inCache.blessed = row.blessed;
+            }
+            flash(row.blessed ? S.admin.blessedOn : S.admin.blessedOff);
+            paintAdmin();
+            load();
+        } catch (_) {
+            btn.disabled = false;
+            flash(S.admin.blessFail);
+        }
     }
 
     function admFeedbackRow(f) {
@@ -2711,10 +2780,11 @@
                 const text = typeof n.text === 'string' ? n.text : '';
                 return {
                     id, name, text, days, createdAt,
+                    blessed: n.blessed === true,
                     altar: altarOf(n),
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
-                    active: valid && now - createdAt < days * DAY,
-                    remain: valid ? createdAt + days * DAY - now : 0,
+                    active: valid && now - createdAt < lifeOf(days, likeTotal(n.likes)),
+                    remain: valid ? createdAt + lifeOf(days, likeTotal(n.likes)) - now : 0,
                     hidden: unclean(name, text)
                 };
             }).sort((a, b) => (Number(b.active) - Number(a.active)) || (b.createdAt - a.createdAt));
@@ -3088,15 +3158,24 @@
     });
 
     // ---------- подсказка ----------
-    let activeId = null, pinUntil = 0;
+    let activeId = null, pinUntil = 0, hideTimer = 0;
+
+    // курсору нужно доехать от свечки до окошка: прячем не сразу
+    function tipGrace() {
+        clearTimeout(hideTimer);
+        hideTimer = setTimeout(() => {
+            if (Date.now() > pinUntil) hideTip();
+        }, 380);
+    }
 
     function hideTip() {
+        clearTimeout(hideTimer);
         tip.classList.remove('show');
         activeId = null;
     }
 
     function burnLeft(note) {
-        const total = (note.days || BASE_DAYS) * DAY;
+        const total = lifeOf(note.days, note.likes);
         const remain = total - (Date.now() - Number(note.createdAt));
         if (remain <= 0) return S.tip.zero;
         if (remain >= DAY) {
@@ -3115,13 +3194,112 @@
         return S.format(S.tip.burn, {value: s + ' ' + S.plural(s, S.words.seconds)});
     }
 
+    // ---------- цветы: один лайк с одного устройства ----------
+    function clientId() {
+        let v = '';
+        try {
+            v = localStorage.getItem(LIKE_UID_KEY) || '';
+        } catch (_) {
+        }
+        if (!v) {
+            v = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random().toString(36).slice(2))
+                .replace(/[^a-z0-9]/gi, '').slice(0, 16);
+            try {
+                localStorage.setItem(LIKE_UID_KEY, v);
+            } catch (_) {
+            }
+        }
+        return v;
+    }
+
+    function myLikes() {
+        try {
+            const v = JSON.parse(localStorage.getItem(LIKE_KEY) || '{}');
+            return v && typeof v === 'object' ? v : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function iLiked(id) {
+        return !!myLikes()[id];
+    }
+
+    let likeBusy = false, tipPaintKey = '';
+
+    function paintTipLikes(note) {
+        const total = likeTotal(note.likes);
+        const mine = iLiked(note.id);
+        const key = note.id + ':' + total + ':' + (mine ? 1 : 0);
+        if (key === tipPaintKey) return;
+        tipPaintKey = key;
+        // пока своего одобрения нет — только кнопка, без числа лайков
+        likeBtn.hidden = mine;
+        likeCount.hidden = !mine;
+        likeBtn.textContent = S.likes.add;
+        likeBtn.title = S.likes.title;
+        likeBtn.setAttribute('aria-label', S.likes.title);
+        likeBtn.disabled = mine || likeBusy;
+        likeCount.textContent = S.format(S.likes.count, {n: total});
+    }
+
+    async function likeCandle(id) {
+        if (!id || likeBusy || iLiked(id)) return;
+        if (!candles.has(id)) return;
+        likeBusy = true;
+        likeBtn.disabled = true;
+        try {
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '/likes.json', {
+                method: 'PATCH',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({[clientId()]: 1})
+            });
+            if (!r.ok) throw new Error('http');
+            const mine = myLikes();
+            mine[id] = 1;
+            try {
+                localStorage.setItem(LIKE_KEY, JSON.stringify(mine));
+            } catch (_) {
+            }
+            if (A.audio) A.audio.tick(0.06);
+            flash(S.likes.flash.added);
+            await load();
+            showTip(id);
+            pinUntil = Date.now() + 6000;
+        } catch (_) {
+            flash(S.likes.flash.fail);
+        } finally {
+            likeBusy = false;
+            const c = candles.get(id);
+            if (c) paintTipLikes(c.note);
+            likeBtn.disabled = iLiked(id);
+        }
+    }
+
+    likeBtn.addEventListener('click', e => {
+        e.stopPropagation();
+        if (activeId) likeCandle(activeId);
+    });
+
+    // пока курсор на окошке, оно не прячется: иначе до кнопки не добраться
+    tip.addEventListener('pointerenter', () => {
+        clearTimeout(hideTimer);
+        pinUntil = Math.max(pinUntil, Date.now() + 1500);
+    });
+    tip.addEventListener('pointerleave', () => {
+        if (Date.now() > pinUntil) tipGrace();
+    });
+
     function showTip(id) {
         const c = candles.get(id);
         if (!c) return;
+        clearTimeout(hideTimer);
         activeId = id;
         tipWho.textContent = c.note.name;
+        tipBlessed.hidden = !c.note.blessed;
         tipWhat.textContent = c.note.text;
         tipBurn.textContent = burnLeft(c.note);
+        paintTipLikes(c.note);
         tip.classList.add('show');
     }
 
@@ -3130,6 +3308,8 @@
         const c = candles.get(activeId);
         if (!c) return hideTip();
         tipBurn.textContent = burnLeft(c.note);
+        tipBlessed.hidden = !c.note.blessed;
+        paintTipLikes(c.note);
         const v = new THREE.Vector3();
         c.group.getWorldPosition(v);
         v.y += c.H * Math.max(0.08, progress(c.note)) + 0.42;
@@ -3418,6 +3598,9 @@
 
         if (pointers.size) return;
         if (e.pointerType !== 'mouse') return;
+        // курсор уже на самом окошке: свечку под ним не пересчитываем
+        const over = e.target;
+        if (over && over.nodeType === 1 && tip.contains(over)) return;
 
         const p = pick(e);
         hoverSpot = null;
@@ -3431,7 +3614,7 @@
             } else {
                 viewEl.style.cursor = 'grab';
             }
-            if (Date.now() > pinUntil) hideTip();
+            if (Date.now() > pinUntil) tipGrace();
         }
     });
 
