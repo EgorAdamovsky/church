@@ -274,7 +274,7 @@
       map: A.tex.glow, color: 0x1f4ed8, transparent: true, opacity: 0,
       blending: THREE.AdditiveBlending, depthWrite: false
     }));
-    aura.scale.set(1.5, 1.5, 1);
+    aura.scale.set(1.02, 1.02, 1);
     aura.position.y = 0.16;
     aura.renderOrder = 2;
     flame.add(aura);
@@ -388,13 +388,14 @@
         c.inner.material.opacity = 0.6;
       }
       const pulse = 0.5 + 0.5 * Math.sin(t * 2.3 + c.phase) * Math.sin(t * 6.1 + c.phase * 0.7);
-      c.blue.material.opacity = 0.26 + 0.5 * pulse;
-      c.blue.scale.set(0.44 + 0.16 * pulse, 0.62 + 0.2 * pulse, 1);
-      c.aura.material.opacity = 0.2 + 0.35 * pulse;
-      c.aura.scale.set(1.5 + 0.5 * pulse, 1.5 + 0.5 * pulse, 1);
-      c.mark.material.opacity = 0.14 + 0.18 * pulse;
-      c.mark.scale.setScalar(1 + 0.12 * pulse);
-      c.flame.scale.multiplyScalar(1.3);
+      // сияние нарочно сдержанное: свечка читается, но не слепит соседние
+      c.blue.material.opacity = 0.14 + 0.24 * pulse;
+      c.blue.scale.set(0.40 + 0.1 * pulse, 0.58 + 0.14 * pulse, 1);
+      c.aura.material.opacity = 0.08 + 0.16 * pulse;
+      c.aura.scale.set(1.02 + 0.22 * pulse, 1.02 + 0.22 * pulse, 1);
+      c.mark.material.opacity = 0.1 + 0.12 * pulse;
+      c.mark.scale.setScalar(1 + 0.1 * pulse);
+      c.flame.scale.multiplyScalar(1.16);
     } else if (c.blessPaint) {
       c.blessPaint = false;
       c.outer.material.color.setHex(0xff8a2a);

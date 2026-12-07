@@ -2187,7 +2187,7 @@
                 if (d > bestD) { bestD = d; best = i; }
             }
             const c = free.splice(best, 1)[0];
-            const l = new THREE.PointLight(c.blessed ? 0x9fc8ff : 0xffb060, 0.8, c.blessed ? 7.5 : 6);
+            const l = new THREE.PointLight(c.blessed ? 0xb4d0ff : 0xffb060, 0.8, c.blessed ? 6.2 : 6);
             c.lightBlue = c.blessed === true;
             l.position.y = 1;
             // тени от свечей не стоят своей цены: убираем лишние сэмплы
@@ -2219,10 +2219,12 @@
                 c.light.position.y = top + 0.15;
                 if (c.lightBlue !== c.blessed) {
                     c.lightBlue = c.blessed === true;
-                    c.light.color.setHex(c.blessed ? 0x86baff : 0xffb060);
-                    c.light.distance = c.blessed ? 7.5 : 6;
+                    c.light.color.setHex(c.blessed ? 0xb4d0ff : 0xffb060);
+                    c.light.distance = c.blessed ? 6.2 : 6;
                 }
-                c.light.intensity = (0.34 + 0.66 * p) * fl * (c.blessed ? 2.4 : 1);
+                // благословённая свечка светит чуть сильнее и синевато,
+                // но не заливает соседние
+                c.light.intensity = (0.34 + 0.66 * p) * fl * (c.blessed ? 1.45 : 1);
             }
         });
         litCandles = lit;
