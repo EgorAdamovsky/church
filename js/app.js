@@ -154,23 +154,33 @@
     // ---------- сцена ----------
     const scene = new THREE.Scene();
     scene.fog = new THREE.FogExp2(0x07101a, 0.0054);
+    const heavyMeshes = []; // для динамического снижения детализации
 
     const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 900);
     const startRadius = () => (Math.min(innerWidth, innerHeight) < 760 ? 44 : 30);
     let theta = 0.78, phi = 1.34, radius = startRadius();
 
     const isMobile = /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) || Math.min(innerWidth, innerHeight) < 768;
-    // на телефоне каждый источник света и каждая карта теней — это отдельный
-    // проход по пикселям травы. держим ровно столько, чтобы свет читался
-    MAX_LIGHT = isMobile ? 3 : 6;
-    const renderer = new THREE.WebGLRenderer({antialias: !isMobile, powerPreference: 'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio, isMobile ? 1 : 2));
+    // слабые ПК: если памяти мало, ядер мало или экран огромный — включаем
+    // лёгкий режим (как на телефоне). Можно включить вручную: localStorage 'altar.perf' = '1'
+    const perfPref = localStorage.getItem('altar.perf') === '1';
+    const lowSpec = !isMobile && (
+        (navigator.deviceMemory && navigator.deviceMemory <= 4) ||
+        (navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 2) ||
+        (innerWidth * innerHeight > 2500000)
+    );
+    const LITE = isMobile || perfPref || lowSpec;
+    // на телефоне и слабых ПК каждый источник света и каждая карта теней — это
+    // отдельный проход по пикселям травы. держим ровно столько, чтобы свет читался
+    MAX_LIGHT = LITE ? 3 : 6;
+    const renderer = new THREE.WebGLRenderer({antialias: !LITE, powerPreference: 'high-performance'});
+    renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1 : 2));
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 0.98;
     renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     // сцена статичная: тень от луны считается один раз, а не каждый кадр
     renderer.shadowMap.autoUpdate = false;
     mount.appendChild(renderer.domElement);
@@ -528,7 +538,9 @@
         ].join('\n'),
         transparent: true, depthWrite: false, fog: false
     });
-    scene.add(new THREE.Points(starGeo, starMat));
+    const starPoints = new THREE.Points(starGeo, starMat);
+    scene.add(starPoints);
+    heavyMeshes.push(starPoints);
 
     // луна
     const moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({
@@ -550,7 +562,7 @@
     const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.8);
     moonLight.position.set(-58, 62, -120);
     moonLight.castShadow = true;
-    moonLight.shadow.mapSize.set(isMobile ? 1024 : 2048, isMobile ? 1024 : 2048);
+    moonLight.shadow.mapSize.set(LITE ? 1024 : 2048, LITE ? 1024 : 2048);
     moonLight.shadow.camera.left = -78;
     moonLight.shadow.camera.right = 78;
     moonLight.shadow.camera.top = 78;
@@ -580,7 +592,7 @@
     // на телефоне PBR-шейдер по каждому пикселю травы и земли слишком дорог.
     // Lambert даёт тот же матовый диффуз, но считает свет на вершинах
     function surfaceMat(params) {
-        if (!isMobile) return new THREE.MeshStandardMaterial(params);
+        if (!LITE) return new THREE.MeshStandardMaterial(params);
         const p = Object.assign({}, params);
         delete p.roughness;
         delete p.metalness;
@@ -1182,7 +1194,7 @@
     const grassWind = {value: 0};
 
     function tuftGeometry() {
-        const blades = isMobile ? 4 : 6, segs = 2;
+        const blades = LITE ? 4 : 6, segs = 2;
         const pos = [], nor = [], col = [], idx = [];
         let v = 0;
         for (let b = 0; b < blades; b++) {
@@ -1287,16 +1299,16 @@
     const GRASS_TONES = [0x0f1d15, 0x122318, 0x16291c, 0x1a2e20, 0x1e3323, 0x223826, 0x263d2a];
     // густая трава — главный пожиратель пикселей на телефоне: режем число
     // пучков, плотность у подножия при этом остаётся читаемой
-    const grassDense = isMobile ? 0.28 : 1;
+    const grassDense = LITE ? 0.28 : 1;
 
     function sowGrass(count, rMin, rMax, seed, sMin, sMax, geo, mobileFactor) {
-        const dense = isMobile ? (mobileFactor == null ? 0.28 : mobileFactor) : 1;
+        const dense = LITE ? (mobileFactor == null ? 0.28 : mobileFactor) : 1;
         const n = Math.round(count * dense);
         const rr = A.mulberry32(seed);
         const mesh = new THREE.InstancedMesh(geo || grassGeo, grassMat, n);
         mesh.frustumCulled = true;
         // трава не принимает тень: на телефоне это лишний сэмпл на каждый пиксель
-        mesh.receiveShadow = !isMobile;
+        mesh.receiveShadow = !LITE;
         const m = new THREE.Matrix4(), q = new THREE.Quaternion();
         const pos = new THREE.Vector3(), scl = new THREE.Vector3();
         const euler = new THREE.Euler(), col = new THREE.Color();
@@ -1333,6 +1345,7 @@
         mesh.instanceMatrix.needsUpdate = true;
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         scene.add(mesh);
+        heavyMeshes.push(mesh);
     }
 
     // три перекрывающихся полосы: густая короткая у камня, выше и шире к туману
@@ -1713,6 +1726,7 @@
         }
         fern.instanceMatrix.needsUpdate = true;
         scene.add(fern);
+        heavyMeshes.push(fern);
 
         const logMat = new THREE.MeshStandardMaterial({
             color: 0x1f1c1a, roughness: 1, flatShading: true
@@ -2012,7 +2026,7 @@
     })();
 
     // светляки
-    const flyCount = 90;
+    let flyCount = LITE ? 45 : 90;
     const flyPos = new Float32Array(flyCount * 3);
     const flySeed = [];
     for (let i = 0; i < flyCount; i++) {
@@ -2031,7 +2045,7 @@
     })));
 
     // искры от свечей
-    const sparkCount = 120;
+    let sparkCount = LITE ? 60 : 120;
     const sparkPos = new Float32Array(sparkCount * 3);
     const sparkSpeed = new Float32Array(sparkCount);
     for (let i = 0; i < sparkCount; i++) {
@@ -3792,6 +3806,8 @@
     const clock = new THREE.Clock();
     let tGlobal = 0;
 
+    let fpsAccum = 0, fpsFrames = 0, perfDowngraded = false;
+
     function animate() {
         requestAnimationFrame(animate);
         const dt = Math.min(clock.getDelta(), 0.05);
@@ -3889,6 +3905,31 @@
         }
 
         placeTip();
+
+        // если кадр проседает — снижаем детализацию на лету без перезагрузки
+        if (!perfDowngraded && !document.hidden) {
+            fpsAccum += dt;
+            fpsFrames++;
+            if (fpsAccum >= 2) {
+                const fps = fpsFrames / fpsAccum;
+                fpsAccum = 0;
+                fpsFrames = 0;
+                if (fps < 40) {
+                    perfDowngraded = true;
+                    renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), 0.75));
+                    renderer.shadowMap.enabled = false;
+                    moonLight.castShadow = false;
+                    if (ground) ground.receiveShadow = false;
+                    heavyMeshes.forEach(m => { m.visible = false; });
+                    sparkCount = 0;
+                    flyCount = 0;
+                    sparkGeo.setDrawRange(0, 0);
+                    flyGeo.setDrawRange(0, 0);
+                    MAX_LIGHT = 2;
+                }
+            }
+        }
+
         renderer.render(scene, camera);
     }
 
