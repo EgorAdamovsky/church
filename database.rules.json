@@ -6,7 +6,7 @@
       ".read": true,
       "$id": {
         ".write": "!data.exists() || !newData.exists()",
-        ".validate": "!newData.exists() || (newData.hasChildren(['name', 'createdAt']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000)"
+        ".validate": "data.exists() || (newData.hasChildren(['name', 'createdAt']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000)"
       }
     },
     "notes": {
@@ -14,7 +14,7 @@
       ".indexOn": ["createdAt"],
       "$id": {
         ".write": "!data.exists() || !newData.exists()",
-        ".validate": "!newData.exists() || (newData.hasChildren(['altar', 'name', 'text', 'days', 'spot', 'createdAt']) && newData.child('altar').isString() && newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 280 && newData.child('days').isNumber() && newData.child('days').val() >= 1 && newData.child('days').val() <= 30 && newData.child('spot').isNumber() && newData.child('spot').val() >= -1 && newData.child('spot').val() <= 19 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && !newData.child('likes').exists() && !newData.child('blessed').exists())",
+        ".validate": "data.exists() || (newData.hasChildren(['altar', 'name', 'text', 'days', 'spot', 'createdAt']) && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 280 && newData.child('days').isNumber() && newData.child('days').val() >= 1 && newData.child('days').val() <= 30 && newData.child('spot').isNumber() && newData.child('spot').val() >= -1 && newData.child('spot').val() <= 19 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && !newData.child('likes').exists() && !newData.child('blessed').exists())",
         "likes": {
           "$uid": {
             ".write": "root.child('notes').child($id).exists() && !data.exists()",
@@ -31,7 +31,7 @@
       ".read": true,
       "$id": {
         ".write": "!data.exists() || !newData.exists()",
-        ".validate": "!newData.exists() || (newData.hasChildren(['text', 'altar', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000)"
+        ".validate": "data.exists() || (newData.hasChildren(['text', 'altar', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000)"
       }
     }
   }
