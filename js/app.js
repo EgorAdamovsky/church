@@ -2246,10 +2246,21 @@
     }
 
     // ---------- данные ----------
+    let loadFailShown = false;
     async function load() {
         try {
-            const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
-            if (!r.ok) return;
+            // берём только те записи, что ещё могут гореть (свечка живёт не дольше
+            // MAX_DAYS с учётом растяжки лайками), чтобы старый архив не тянуть
+            // и не упереться в лимит размера ответа Firebase (413)
+            const cutoff = Date.now() - MAX_DAYS * DAY * (1 + LIKE_CAP * LIKE_STEP);
+            let r = await fetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
+            // пока в правилах Firebase нет .indexOn для createdAt, запрос по дате
+            // отвечает 400 — тогда грузим ветку целиком, как раньше
+            if (r.status === 400) r = await fetch(DB + '/notes.json', {cache: 'no-store'});
+            // база может не отдать ответ (например, 413, если ветка разрослась):
+            // раньше ошибка глоталась молча и на сцене просто не было свечей
+            if (!r.ok) throw new Error('http ' + r.status);
+            loadFailShown = false;
             const data = (await r.json()) || {};
             const now = Date.now();
             // просроченные записи не трогаем: они остаются в Firebase как архив
@@ -2296,7 +2307,12 @@
             assignLights();
             renderer.shadowMap.needsUpdate = true;
             updatePlace();
-        } catch (_) {
+        } catch (err) {
+            console.warn('не удалось загрузить свечки:', err);
+            if (!loadFailShown) {
+                loadFailShown = true;
+                flash(S.form.flash.loadFail);
+            }
         }
     }
 
@@ -3265,10 +3281,12 @@
         likeBusy = true;
         likeBtn.disabled = true;
         try {
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '/likes.json', {
-                method: 'PATCH',
+            // пишем лайк отдельным ключом устройства, чтобы правила базы могли
+            // разрешить только добавление своего и не давали перезаписывать чужие
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(clientId()) + '.json', {
+                method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({[clientId()]: 1})
+                body: '1'
             });
             if (!r.ok) throw new Error('http');
             const mine = myLikes();
