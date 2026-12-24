@@ -30,4 +30,19 @@
 
 Пока правила не опубликованы, сайт продолжает работать как раньше (запрос по дате вернёт 400, и он откатится на загрузку всей ветки).
 
-Остаются открытыми действия «хозяина» (удаление и благословение записки) — без авторизации Firebase правила не отличают админа от гостя. Чтобы закрыть и их, нужен вход через Firebase Auth. От массовых ботов дополнительно помогает App Check (reCAPTCHA) в настройках проекта Firebase.
+Остаются открытыми действия «хозяина» (удаление и благословение записки) — без авторизации Firebase правила не отличают админа от гостя. Чтобы закрыть и их, нужен вход через Firebase Auth.
+
+## App Check (Fraud Defense / reCAPTCHA Enterprise) от ботов и DDoS
+
+Клиентская часть уже в коде: каждый запрос к базе получает заголовок `X-Firebase-AppCheck` с токеном (`ReCaptchaEnterpriseProvider`). Включается после заполнения `js/firebase-config.js` — этот файл в `.gitignore` и в репозиторий не коммитится, шаблон лежит в `js/firebase-config.example.js`.
+
+Классический reCAPTCHA v3 Firebase больше не принимает («reCAPTCHA Classic is deprecated»), поэтому ключ создаётся в Google Cloud Console:
+
+1. Firebase Console → Project settings → General → Your apps → Web app: `apiKey` и `appId` — уже вписаны в `js/firebase-config.js`.
+2. Google Cloud Console, проект `church-7e680` → https://console.cloud.google.com/security/recaptcha?project=church-7e680 → при необходимости включить API → **Create key** / **Создать ключ**: Display name любой, Application type **Web**, добавить домен сайта, **Use checkbox challenge не ставить** (нужен score-based ключ). Скопировать **Key ID** (site key).
+3. Вписать этот Key ID в `appCheckSiteKey` в `js/firebase-config.js`.
+4. Firebase Console → App Check → Apps → Web app → провайдер **Fraud Defense** → вставить тот же Key ID → Save.
+5. Опубликовать сайт с заполненным конфигом и убедиться, что запросы в базу проходят (App Check → Metrics видны запросы).
+6. Только после этого Firebase Console → App Check → APIs → Realtime Database → **Enforce**. С этого момента запросы без валидного токена (боты, скрипты, curl) база отклоняет.
+
+Пока `appCheckSiteKey` пустой, App Check выключен и сайт работает как раньше.

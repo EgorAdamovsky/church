@@ -13,3 +13,9 @@ _phonetest.html
 
 # отладочные скриншоты
 docs/dbg*.png
+
+# скриншоты из переписки (могут содержать личные данные)
+uploads/
+
+# личный конфиг Firebase (ключи не коммитим; шаблон — js/firebase-config.example.js)
+js/firebase-config.js

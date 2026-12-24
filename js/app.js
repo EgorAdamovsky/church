@@ -2,6 +2,68 @@
     const A = window.ALTAR;
     const S = window.ALTAR_STRINGS;
     const DB = 'https://church-7e680-default-rtdb.europe-west1.firebasedatabase.app';
+
+    // ---------- App Check (reCAPTCHA v3) ----------
+    // прикладываем токен к каждому запросу в базу: после включения Enforce
+    // в Firebase Console запросы без валидного токена отклоняются
+    function loadScript(src) {
+        return new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = src;
+            s.async = true;
+            s.onload = resolve;
+            s.onerror = () => reject(new Error('script'));
+            document.head.appendChild(s);
+        });
+    }
+
+    function initAppCheck() {
+        const cfg = window.ALTAR_FIREBASE;
+        if (!cfg || !cfg.apiKey || !cfg.appId || !cfg.appCheckSiteKey) return null;
+        const ver = '10.14.1';
+        return Promise.all([
+            loadScript('https://www.gstatic.com/firebasejs/' + ver + '/firebase-app-compat.js'),
+            loadScript('https://www.gstatic.com/firebasejs/' + ver + '/firebase-app-check-compat.js')
+        ]).then(() => {
+            firebase.initializeApp({
+                apiKey: cfg.apiKey,
+                authDomain: cfg.authDomain,
+                databaseURL: cfg.databaseURL,
+                projectId: cfg.projectId,
+                appId: cfg.appId
+            });
+            const ac = firebase.appCheck();
+            // Firebase больше не принимает классический reCAPTCHA v3 — используем
+            // Fraud Defense (reCAPTCHA Enterprise), ключ создаётся в Google Cloud
+            // Console того же проекта: Security -> Fraud Defense -> Create key (Web, score-based)
+            ac.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(cfg.appCheckSiteKey), true);
+            return ac;
+        }).catch(() => null);
+    }
+
+    const appCheckReady = initAppCheck();
+
+    async function appCheckToken() {
+        if (!appCheckReady) return null;
+        try {
+            const ac = await appCheckReady;
+            if (!ac) return null;
+            const res = await ac.getToken(false);
+            return res && res.token ? res.token : null;
+        } catch (_) {
+            return null;
+        }
+    }
+
+    // все запросы к базе идут через эту обёртку
+    async function dbFetch(url, opts) {
+        opts = opts || {};
+        const headers = Object.assign({}, opts.headers || {});
+        const tok = await appCheckToken();
+        if (tok) headers['X-Firebase-AppCheck'] = tok;
+        return fetch(url, Object.assign({}, opts, {headers}));
+    }
+
     const DAY = 86400000;
     const BASE_DAYS = 7;
     // цветы-лайки: каждый цветок растягивает срок горения на десятую часть,
@@ -2252,21 +2314,21 @@
         // MAX_DAYS с учётом растяжки лайками), чтобы старый архив не тянуть
         // и не упереться в лимит размера ответа Firebase (413)
         const cutoff = Date.now() - MAX_DAYS * DAY * (1 + LIKE_CAP * LIKE_STEP);
-        let r = await fetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
+        let r = await dbFetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
         // пока в правилах Firebase нет .indexOn для createdAt, запрос по дате
         // отвечает 400 — тогда грузим ветку целиком, как раньше
-        if (r.status === 400) r = await fetch(DB + '/notes.json', {cache: 'no-store'});
+        if (r.status === 400) r = await dbFetch(DB + '/notes.json', {cache: 'no-store'});
         if (r.ok) return (await r.json()) || {};
         // ветка целиком не читается (например, после чистки база отвечает 400
         // на общий запрос) — берём только список ключей и тянем записки по одной
-        const s = await fetch(DB + '/notes.json?shallow=true', {cache: 'no-store'});
+        const s = await dbFetch(DB + '/notes.json?shallow=true', {cache: 'no-store'});
         if (!s.ok) throw new Error('http ' + r.status);
         const keys = Object.keys((await s.json()) || {});
         if (keys.length > 300) throw new Error('too many notes: ' + keys.length);
         const out = {};
         for (let i = 0; i < keys.length; i += 8) {
             const part = await Promise.all(keys.slice(i, i + 8).map(async k => {
-                const nr = await fetch(DB + '/notes/' + encodeURIComponent(k) + '.json', {cache: 'no-store'});
+                const nr = await dbFetch(DB + '/notes/' + encodeURIComponent(k) + '.json', {cache: 'no-store'});
                 return nr.ok ? [k, await nr.json()] : null;
             }));
             part.forEach(x => { if (x && x[1]) out[x[0]] = x[1]; });
@@ -2474,7 +2536,7 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const r = await dbFetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             removeCandle(id);
             // убираем строку из уже загруженного списка: без перезапроса и без прыжка наверх
@@ -2566,7 +2628,7 @@
     async function toggleBless(row, btn) {
         btn.disabled = true;
         try {
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json', {
+            const r = await dbFetch(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(row.blessed ? null : true)
@@ -2618,7 +2680,7 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await fetch(DB + '/feedback/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const r = await dbFetch(DB + '/feedback/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             if (admCache) {
                 admCache.feedback = admCache.feedback.filter(f => f.id !== id);
@@ -2637,7 +2699,7 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await fetch(DB + '/altars/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const r = await dbFetch(DB + '/altars/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             delete admCache.altarNames[id];
             paintAdmin();
@@ -2790,19 +2852,19 @@
         admRefresh.textContent = S.admin.refreshing;
         if (first) admList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
         try {
-            const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
+            const r = await dbFetch(DB + '/notes.json', {cache: 'no-store'});
             if (!r.ok) throw new Error('http');
             const data = (await r.json()) || {};
             let altarNames = {};
             try {
-                const ar = await fetch(DB + '/altars.json', {cache: 'no-store'});
+                const ar = await dbFetch(DB + '/altars.json', {cache: 'no-store'});
                 if (ar.ok) altarNames = (await ar.json()) || {};
             } catch (_) {
                 altarNames = {};
             }
             let feedback = [];
             try {
-                const fr = await fetch(DB + '/feedback.json', {cache: 'no-store'});
+                const fr = await dbFetch(DB + '/feedback.json', {cache: 'no-store'});
                 const data2 = fr.ok ? ((await fr.json()) || {}) : {};
                 feedback = Object.keys(data2).map(id => {
                     const f = data2[id] || {};
@@ -2890,7 +2952,7 @@
     async function resolveAltar() {
         if (currentAltar === DEFAULT_ALTAR) {
             try {
-                const r = await fetch(DB + '/altars/' + DEFAULT_ALTAR + '.json', {cache: 'no-store'});
+                const r = await dbFetch(DB + '/altars/' + DEFAULT_ALTAR + '.json', {cache: 'no-store'});
                 if (r.ok) {
                     const meta = await r.json();
                     if (meta && typeof meta.name === 'string' && meta.name.trim()) {
@@ -2902,7 +2964,7 @@
             return;
         }
         try {
-            const r = await fetch(DB + '/altars/' + encodeURIComponent(currentAltar) + '.json', {cache: 'no-store'});
+            const r = await dbFetch(DB + '/altars/' + encodeURIComponent(currentAltar) + '.json', {cache: 'no-store'});
             const meta = r.ok ? await r.json() : null;
             if (!meta || typeof meta.name !== 'string' || !meta.name.trim()) {
                 const u = new URL(location.href);
@@ -2939,8 +3001,8 @@
         altarsList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
         try {
             const [ar, nr] = await Promise.all([
-                fetch(DB + '/altars.json', {cache: 'no-store'}),
-                fetch(DB + '/notes.json', {cache: 'no-store'})
+                dbFetch(DB + '/altars.json', {cache: 'no-store'}),
+                dbFetch(DB + '/notes.json', {cache: 'no-store'})
             ]);
             const altars = ar.ok ? ((await ar.json()) || {}) : {};
             const notes = nr.ok ? ((await nr.json()) || {}) : {};
@@ -3103,7 +3165,7 @@
         altarNewBtn.textContent = S.altars.creating;
         try {
             const id = randomAltarId();
-            const r = await fetch(DB + '/altars/' + id + '.json', {
+            const r = await dbFetch(DB + '/altars/' + id + '.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({name, createdAt: {'.sv': 'timestamp'}})
@@ -3184,7 +3246,7 @@
         feedbackSend.disabled = true;
         feedbackSend.textContent = S.feedback.sending;
         try {
-            const r = await fetch(DB + '/feedback.json', {
+            const r = await dbFetch(DB + '/feedback.json', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
@@ -3299,7 +3361,7 @@
         try {
             // пишем лайк отдельным ключом устройства, чтобы правила базы могли
             // разрешить только добавление своего и не давали перезаписывать чужие
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(clientId()) + '.json', {
+            const r = await dbFetch(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(clientId()) + '.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: '1'
@@ -3489,7 +3551,7 @@
             .replace(/-/g, '').slice(0, 12);
 
         try {
-            const r = await fetch(DB + '/notes/' + id + '.json', {
+            const r = await dbFetch(DB + '/notes/' + id + '.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
