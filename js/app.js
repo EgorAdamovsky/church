@@ -3537,11 +3537,19 @@
         }
         const user = await ensureAuth();
         if (!user) return;
+        try {
+            const ex = await fetch(DB + '/altars/' + encodeURIComponent(user.uid) + '.json', {cache: 'no-store'});
+            if (ex.ok && (await ex.json())) {
+                flash(S.altars.already);
+                return;
+            }
+        } catch (_) {
+        }
         altarNewBtn.disabled = true;
         altarNewBtn.textContent = S.altars.creating;
         try {
-            const id = randomAltarId();
-            const r = await fetch(await withAuth(DB + '/altars/' + id + '.json'), {
+            const id = user.uid;
+            const r = await fetch(await withAuth(DB + '/altars/' + encodeURIComponent(id) + '.json'), {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({name, device: clientId(), uid: user.uid, createdAt: {'.sv': 'timestamp'}})
@@ -3635,11 +3643,19 @@
         }
         const user = await ensureAuth();
         if (!user) return;
+        try {
+            const ex = await fetch(DB + '/feedback/' + encodeURIComponent(user.uid) + '.json', {cache: 'no-store'});
+            if (ex.ok && (await ex.json())) {
+                flash(S.feedback.already);
+                return;
+            }
+        } catch (_) {
+        }
         feedbackSend.disabled = true;
         feedbackSend.textContent = S.feedback.sending;
         try {
-            const r = await fetch(await withAuth(DB + '/feedback.json'), {
-                method: 'POST',
+            const r = await fetch(await withAuth(DB + '/feedback/' + encodeURIComponent(user.uid) + '.json'), {
+                method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
                     text: text.slice(0, 600),
