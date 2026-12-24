@@ -1321,6 +1321,7 @@ body::after {
     color: #8f7354;
     font-size: 11px;
     letter-spacing: .03em;
+    overflow-wrap: anywhere;
 }
 
 .admDel {
@@ -1348,6 +1349,11 @@ body::after {
 /* подозрительные устройства внизу панели хозяина */
 .admRow.alert .admName {
     color: #ff9b7a;
+}
+
+/* длинный uid аккаунта в сводке: переносится по буквам */
+.admRow .admName {
+    word-break: break-all;
 }
 
 /* ловушка для ботов: поле есть в форме, но человек его не видит */

@@ -2817,7 +2817,8 @@
         mt.className = 'admMeta';
         mt.textContent = S.format(S.admin.meta, {
             place: admPlace(row), date: admDate(row.createdAt), days: row.days
-        }) + (row.device ? ' · ' + S.format(S.admin.device, {id: row.device.slice(0, 8)}) : '');
+        }) + (row.device ? ' · ' + S.format(S.admin.device, {id: row.device.slice(0, 8)}) : '')
+          + (row.uid ? ' · ' + S.format(S.admin.account, {id: row.uid}) : '');
 
         body.append(head, tx, mt);
 
@@ -2885,7 +2886,8 @@
         mt.className = 'admMeta';
         mt.textContent = admDate(f.createdAt)
             + (f.altar ? ' · ' + admAltarLabel(f.altar, admCache.altarNames) : '')
-            + (f.device ? ' · ' + S.format(S.admin.device, {id: f.device.slice(0, 8)}) : '');
+            + (f.device ? ' · ' + S.format(S.admin.device, {id: f.device.slice(0, 8)}) : '')
+            + (f.uid ? ' · ' + S.format(S.admin.account, {id: f.uid}) : '');
 
         body.append(tx, mt);
 
@@ -2986,7 +2988,7 @@
             if (admFilter === 'active' && !row.active) return false;
             if (admFilter === 'archive' && row.active) return false;
             if (!q) return true;
-            return (row.name + ' ' + row.text).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
+            return (row.name + ' ' + row.text + ' ' + (row.uid || '')).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
         });
 
         admList.innerHTML = '';
@@ -3042,6 +3044,10 @@
             gmeta.textContent = S.format(S.admin.group, {
                 active: active, total: items.length, taken: taken, spots: SPOTS.length
             });
+            const ameta = altarNames[id];
+            if (id !== DEFAULT_ALTAR && ameta && typeof ameta === 'object' && typeof ameta.uid === 'string' && ameta.uid) {
+                gmeta.textContent += ' · ' + S.format(S.admin.account, {id: ameta.uid});
+            }
 
             const right = document.createElement('span');
             right.className = 'admGroupRight';
@@ -3086,38 +3092,51 @@
             sec.append(fh, fb);
             admList.append(sec);
 
-            const violators = buildViolators();
+            const accounts = buildViolators('uid');
+            if (accounts) admList.append(accounts);
+            const violators = buildViolators('device');
             if (violators) admList.append(violators);
         }
 
         admList.scrollTop = Math.min(top, admList.scrollHeight);
     }
 
-    // сводка по устройствам: кто сколько записок, отзывов и алтарей оставил
-    function buildViolators() {
+    // сводка по отправителям: аккаунтам (uid) или устройствам —
+    // кто сколько записок, отзывов и алтарей оставил
+    function buildViolators(kind) {
         if (!admCache) return null;
+        const isUid = kind === 'uid';
         const map = new Map();
-        const add = (device, kind, t) => {
-            if (typeof device !== 'string' || !/^[a-z0-9]{16}$/.test(device)) return;
-            let v = map.get(device);
+        const clean = v => {
+            if (typeof v !== 'string') return '';
+            const t = v.trim();
+            if (!t || t.length > 128) return '';
+            return isUid ? t : (/^[a-z0-9]{16}$/.test(t) ? t : '');
+        };
+        const add = (who, itemKind, t) => {
+            const key = clean(who);
+            if (!key) return;
+            let v = map.get(key);
             if (!v) {
-                v = {device, notes: 0, feedback: 0, altars: 0, last: 0};
-                map.set(device, v);
+                v = {who: key, notes: 0, feedback: 0, altars: 0, last: 0};
+                map.set(key, v);
             }
-            v[kind]++;
+            v[itemKind]++;
             const ts = Number(t);
             if (isFinite(ts) && ts > v.last) v.last = ts;
         };
-        admCache.rows.forEach(r => add(r.device, 'notes', r.createdAt));
-        admCache.feedback.forEach(f => add(f.device, 'feedback', f.createdAt));
+        const pick = o => isUid ? o.uid : o.device;
+        admCache.rows.forEach(r => add(pick(r), 'notes', r.createdAt));
+        admCache.feedback.forEach(f => add(pick(f), 'feedback', f.createdAt));
         Object.keys(admCache.altarNames).forEach(id => {
             const a = admCache.altarNames[id];
-            if (a && typeof a === 'object') add(a.device, 'altars', a.createdAt);
+            if (a && typeof a === 'object') add(pick(a), 'altars', a.createdAt);
         });
         if (!map.size) return null;
 
         const list = Array.from(map.values()).sort((a, b) =>
             (b.notes + b.feedback + b.altars) - (a.notes + a.feedback + a.altars) || b.last - a.last);
+        const delLabel = isUid ? S.admin.accountDelete : S.admin.deviceDelete;
 
         const sec = document.createElement('section');
         sec.className = 'admGroup';
@@ -3125,10 +3144,10 @@
         hd.className = 'admGroupHead';
         const hn = document.createElement('b');
         hn.className = 'admGroupName';
-        hn.textContent = S.admin.violatorsTitle;
+        hn.textContent = isUid ? S.admin.accountsTitle : S.admin.violatorsTitle;
         const hm = document.createElement('span');
         hm.className = 'admGroupMeta';
-        hm.textContent = S.format(S.admin.violatorsMeta, {n: list.length});
+        hm.textContent = S.format(isUid ? S.admin.accountsMeta : S.admin.violatorsMeta, {n: list.length});
         hd.append(hn, hm);
         const body = document.createElement('div');
         body.className = 'admGroupBody';
@@ -3140,7 +3159,7 @@
             info.className = 'admBody';
             const nm = document.createElement('b');
             nm.className = 'admName';
-            nm.textContent = v.device;
+            nm.textContent = v.who;
             const mt = document.createElement('div');
             mt.className = 'admMeta';
             mt.textContent = S.format(S.admin.violatorsRow, {
@@ -3151,8 +3170,8 @@
             const del = document.createElement('button');
             del.type = 'button';
             del.className = 'admDel';
-            del.textContent = S.admin.deviceDelete;
-            del.addEventListener('click', () => armDelete('dev:' + v.device, del, deleteDeviceRecords, S.admin.deviceDelete));
+            del.textContent = delLabel;
+            del.addEventListener('click', () => armDelete((isUid ? 'uid:' : 'dev:') + v.who, del, deleteSubjectRecords, delLabel));
             row.append(info, del);
             body.append(row);
         });
@@ -3160,18 +3179,21 @@
         return sec;
     }
 
-    // одним нажатием снести всё, что написал выбранный device (записки, отзывы, алтари)
-    async function deleteDeviceRecords(key, btn) {
+    // одним нажатием снести всё, что написал выбранный аккаунт или device (записки, отзывы, алтари)
+    async function deleteSubjectRecords(key, btn) {
         if (!admCache) return;
-        const device = String(key).replace(/^dev:/, '');
+        const isUid = String(key).startsWith('uid:');
+        const who = String(key).replace(/^uid:/, '').replace(/^dev:/, '');
+        const delLabel = isUid ? S.admin.accountDelete : S.admin.deviceDelete;
+        const same = (obj, id) => isUid ? (obj.uid === who || id === who) : obj.device === who;
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         const jobs = [];
-        admCache.rows.forEach(r => { if (r.device === device) jobs.push({kind: 'note', id: r.id}); });
-        admCache.feedback.forEach(f => { if (f.device === device) jobs.push({kind: 'fb', id: f.id}); });
+        admCache.rows.forEach(r => { if (same(r, r.id)) jobs.push({kind: 'note', id: r.id}); });
+        admCache.feedback.forEach(f => { if (same(f, f.id)) jobs.push({kind: 'fb', id: f.id}); });
         Object.keys(admCache.altarNames).forEach(id => {
             const a = admCache.altarNames[id];
-            if (id !== DEFAULT_ALTAR && a && typeof a === 'object' && a.device === device) {
+            if (id !== DEFAULT_ALTAR && a && typeof a === 'object' && same(a, id)) {
                 jobs.push({kind: 'altar', id});
             }
         });
@@ -3180,7 +3202,7 @@
             const user = await ensureAuth();
             if (!user) {
                 btn.disabled = false;
-                btn.textContent = S.admin.deviceDelete;
+                btn.textContent = delLabel;
                 return;
             }
             const token = await user.getIdToken();
@@ -3214,12 +3236,12 @@
             paintStats();
             paintAdmin();
             if (!altarsModal.hidden) renderAltars();
-            flash(S.admin.deviceDeleted);
+            flash(isUid ? S.admin.accountDeleted : S.admin.deviceDeleted);
         } catch (_) {
             flash(S.admin.flash.deleteFail);
         } finally {
             btn.disabled = false;
-            btn.textContent = S.admin.deviceDelete;
+            btn.textContent = delLabel;
         }
     }
 
@@ -3253,7 +3275,8 @@
                         text: typeof f.text === 'string' ? f.text : '',
                         createdAt: Number(f.createdAt),
                         altar: typeof f.altar === 'string' ? f.altar : '',
-                        device: typeof f.device === 'string' ? f.device : ''
+                        device: typeof f.device === 'string' ? f.device : '',
+                        uid: typeof f.uid === 'string' ? f.uid : ''
                     };
                 }).filter(f => f.text)
                     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -3272,6 +3295,7 @@
                 return {
                     id, name, text, days, createdAt,
                     device: typeof n.device === 'string' ? n.device : '',
+                    uid: typeof n.uid === 'string' ? n.uid : '',
                     blessed: n.blessed === true,
                     altar: altarOf(n),
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
