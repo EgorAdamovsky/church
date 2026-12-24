@@ -398,7 +398,7 @@
 
     // ---------- сцена ----------
     const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x07101a, 0.0054);
+    scene.fog = new THREE.FogExp2(0x040810, 0.0072);
     const heavyMeshes = []; // для динамического снижения детализации
 
     const camera = new THREE.PerspectiveCamera(45, innerWidth / innerHeight, 0.1, 900);
@@ -423,7 +423,7 @@
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 0.98;
+    renderer.toneMappingExposure = 0.9;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = LITE ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     // сцена статичная: тень от луны считается один раз, а не каждый кадр
@@ -435,9 +435,9 @@
         const geo = new THREE.SphereGeometry(320, 40, 28);
         const p = geo.attributes.position;
         const col = new Float32Array(p.count * 3);
-        const top = new THREE.Color(0x02040a);
-        const mid = new THREE.Color(0x060c18);
-        const low = new THREE.Color(0x0a1219);
+        const top = new THREE.Color(0x010207);
+        const mid = new THREE.Color(0x040913);
+        const low = new THREE.Color(0x070d14);
         for (let i = 0; i < p.count; i++) {
             const y = p.getY(i) / 320;
             const c = y > 0.25 ? top.clone().lerp(mid, 1 - Math.min(1, (y - 0.25) / 0.6))
@@ -795,16 +795,16 @@
             [0.2, 'rgba(200,216,255,.35)'],
             [1, 'rgba(140,165,220,0)']
         ]),
-        transparent: true, depthWrite: false, fog: false
+        transparent: true, depthWrite: false, opacity: 0.8, fog: false
     }));
     moonSprite.position.set(-58, 62, -120);
-    moonSprite.scale.set(34, 34, 1);
+    moonSprite.scale.set(30, 30, 1);
     scene.add(moonSprite);
 
-    scene.add(new THREE.AmbientLight(0x232c38, 0.34));
-    scene.add(new THREE.HemisphereLight(0x2b3a4c, 0x0f1215, 0.30));
+    scene.add(new THREE.AmbientLight(0x1b2330, 0.22));
+    scene.add(new THREE.HemisphereLight(0x20303f, 0x090b0e, 0.18));
     // направление совпадает с диском луны на небе, поэтому тени падают именно от неё
-    const moonLight = new THREE.DirectionalLight(0xaebdcd, 0.8);
+    const moonLight = new THREE.DirectionalLight(0x9fb4cc, 0.42);
     moonLight.position.set(-58, 62, -120);
     moonLight.castShadow = true;
     moonLight.shadow.mapSize.set(LITE ? 1024 : 2048, LITE ? 1024 : 2048);
@@ -819,9 +819,18 @@
     moonLight.shadow.camera.updateProjectionMatrix();
     scene.add(moonLight);
 
+    // холодный луч сверху выделяет алтарь на фоне тёмной поляны:
+    // свет падает пятном на камень и ближнюю землю, дальше растворяется в тумане
+    const altarKey = new THREE.SpotLight(0x9fb8dc, 0.85, 62, 0.5, 0.78, 1.1);
+    altarKey.position.set(-9, 28, 17);
+    altarKey.target.position.set(0, ALTAR_LIFT + 0.3, 0);
+    altarKey.castShadow = false;
+    scene.add(altarKey);
+    scene.add(altarKey.target);
+
     // огонь свечей — единственный тёплый источник в холодном мире.
     // пока свечей нет, всё это выключено: пустой алтарь только холодный камень
-    const fireLight = new THREE.PointLight(0xff8a3c, 0, 15, 1.6);
+    const fireLight = new THREE.PointLight(0xff8a3c, 0, 19, 1.5);
     fireLight.position.set(0, 2.35 + ALTAR_LIFT, 0);
     scene.add(fireLight);
 
@@ -876,7 +885,8 @@
             const n = A.noise3(x * 0.12, 5.1, z * 0.12) * 0.5 + 0.5;
             const c = moss.clone().lerp(earth, Math.min(1, d / 62));
             if (n > 0.68) c.lerp(stone, (n - 0.68) * 1.8);
-            const shade = 0.72 + 0.36 * (A.noise3(x * 0.7, 2.2, z * 0.7) * 0.5 + 0.5);
+            const shade = (0.72 + 0.36 * (A.noise3(x * 0.7, 2.2, z * 0.7) * 0.5 + 0.5))
+                * (1 - 0.5 * smoothstep(8, 40, d));
             col[i * 3] = c.r * shade;
             col[i * 3 + 1] = c.g * shade;
             col[i * 3 + 2] = c.b * shade;
@@ -2483,7 +2493,7 @@
                 }
                 // благословённая свечка светит чуть сильнее и синевато,
                 // но не заливает соседние
-                c.light.intensity = (0.34 + 0.66 * p) * fl * (c.blessed ? 1.45 : 1);
+                c.light.intensity = (0.42 + 0.74 * p) * fl * (c.blessed ? 1.5 : 1);
             }
         });
         litCandles = lit;
@@ -4427,7 +4437,7 @@
         if (warmLevel < 0.002) warmLevel = 0;
         const warmPower = Math.min(1, litCandles / 5);
 
-        fireLight.intensity = warmLevel * warmPower * (1.5 + glowFlick * 0.9);
+        fireLight.intensity = warmLevel * warmPower * (2.3 + glowFlick * 1.1);
         sparkMat.opacity = warmLevel * (0.18 + 0.26 * warmPower);
         moonSprite.material.rotation = Math.sin(t * 0.05) * 0.02;
         grassWind.value = t;
