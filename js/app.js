@@ -210,6 +210,138 @@
     const feedbackSend = $('feedbackSend');
     const welcomeModal = $('welcome');
 
+    // ---------- вход через Google (Firebase Auth) ----------
+    // писать в базу можно только с токеном входа: к адресу добавляется ?auth=<idToken>
+    // SDK лежит рядом с сайтом (vendor/), чтобы не зависеть от gstatic
+    const AUTH_SDK = 'vendor/';
+    const AUTH_VER = '?v=10.14.1';
+    let fbAuth = null;
+    let authLoad = null;
+    let authUser = null;
+
+    function authConfigured() {
+        const c = window.ALTAR_FIREBASE;
+        return !!(c && c.apiKey && c.appId);
+    }
+
+    function loadScriptOnce(src) {
+        return new Promise((resolve, reject) => {
+            const s = document.createElement('script');
+            s.src = src;
+            s.async = true;
+            s.onload = () => resolve();
+            s.onerror = () => reject(new Error('script'));
+            document.head.appendChild(s);
+        });
+    }
+
+    function initAuth() {
+        if (authLoad) return authLoad;
+        if (!authConfigured()) {
+            authLoad = Promise.resolve(null);
+            return authLoad;
+        }
+        authLoad = (async () => {
+            try {
+                await loadScriptOnce(AUTH_SDK + 'firebase-app-compat.js' + AUTH_VER);
+                await loadScriptOnce(AUTH_SDK + 'firebase-auth-compat.js' + AUTH_VER);
+                if (!window.firebase.apps.length) window.firebase.initializeApp(window.ALTAR_FIREBASE);
+                fbAuth = window.firebase.auth();
+                authUser = fbAuth.currentUser || null;
+                fbAuth.onAuthStateChanged(u => {
+                    const prev = authUser ? authUser.uid : '';
+                    authUser = u || null;
+                    const next = authUser ? authUser.uid : '';
+                    paintAuthUi();
+                    if (prev !== next) load();
+                });
+                paintAuthUi();
+                if (authUser) load();
+                return fbAuth;
+            } catch (err) {
+                console.warn('вход через Google недоступен:', err);
+                fbAuth = null;
+                return null;
+            }
+        })();
+        return authLoad;
+    }
+
+    function paintAuthUi() {
+        const box = $('admAuth');
+        if (!box) return;
+        box.innerHTML = '';
+        if (!authConfigured()) return;
+        if (authUser) {
+            const uid = document.createElement('span');
+            uid.id = 'admUid';
+            uid.textContent = S.format(S.auth.adminUid, {uid: authUser.uid});
+            uid.title = S.auth.uidHint;
+            const out = document.createElement('button');
+            out.type = 'button';
+            out.id = 'admSignOut';
+            out.textContent = S.auth.signOut;
+            out.addEventListener('click', () => {
+                if (fbAuth) fbAuth.signOut();
+            });
+            box.append(uid, out);
+        } else {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.id = 'admSignIn';
+            btn.textContent = S.auth.signIn;
+            btn.addEventListener('click', () => { ensureAuth(); });
+            box.append(btn);
+        }
+    }
+
+    // вход по требованию: вызывается из обработчиков клика, пока браузер считает это действием пользователя
+    async function ensureAuth() {
+        if (!authConfigured()) {
+            flash(S.auth.unavailable);
+            return null;
+        }
+        if (!fbAuth) await initAuth();
+        if (!fbAuth) {
+            flash(S.auth.unavailable);
+            return null;
+        }
+        if (fbAuth.currentUser) {
+            authUser = fbAuth.currentUser;
+            return fbAuth.currentUser;
+        }
+        try {
+            const provider = new window.firebase.auth.GoogleAuthProvider();
+            provider.setCustomParameters({prompt: 'select_account'});
+            const res = await fbAuth.signInWithPopup(provider);
+            authUser = res.user;
+            paintAuthUi();
+            return res.user;
+        } catch (err) {
+            const code = err && err.code ? err.code : '';
+            if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return null;
+            if (code === 'auth/popup-blocked') {
+                flash(S.auth.popupBlocked);
+                return null;
+            }
+            console.warn('вход не удался:', err);
+            flash(S.auth.fail);
+            return null;
+        }
+    }
+
+    async function withAuth(url) {
+        const u = fbAuth && fbAuth.currentUser;
+        if (!u) return url;
+        try {
+            const token = await u.getIdToken();
+            if (!token) return url;
+            return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'auth=' + encodeURIComponent(token);
+        } catch (_) {
+            return url;
+        }
+    }
+
     // алтари: общий камень один, но у каждого своё имя и свои 20 мест
     const DEFAULT_ALTAR = 'main';
     const ALTAR_RE = /^[a-z0-9]{6,20}$/;
@@ -2404,6 +2536,7 @@
                     text: typeof n.text === 'string' ? n.text : '',
                     createdAt: Number(n.createdAt),
                     likes: likeTotal(n.likes),
+                    liked: !!(authUser && n.likes && typeof n.likes === 'object' && n.likes[authUser.uid]),
                     blessed: n.blessed === true,
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
                     days
@@ -2587,7 +2720,19 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const user = await ensureAuth();
+            if (!user) {
+                btn.disabled = false;
+                btn.textContent = S.admin.delete;
+                return;
+            }
+            const r = await fetch(await withAuth(DB + '/notes/' + encodeURIComponent(id) + '.json'), {method: 'DELETE'});
+            if (r.status === 401 || r.status === 403) {
+                btn.disabled = false;
+                btn.textContent = S.admin.delete;
+                flash(S.auth.notAdmin);
+                return;
+            }
             if (!r.ok) throw new Error('http');
             removeCandle(id);
             // убираем строку из уже загруженного списка: без перезапроса и без прыжка наверх
@@ -2679,11 +2824,21 @@
     async function toggleBless(row, btn) {
         btn.disabled = true;
         try {
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json', {
+            const user = await ensureAuth();
+            if (!user) {
+                btn.disabled = false;
+                return;
+            }
+            const r = await fetch(await withAuth(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json'), {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(row.blessed ? null : true)
             });
+            if (r.status === 401 || r.status === 403) {
+                btn.disabled = false;
+                flash(S.auth.notAdmin);
+                return;
+            }
             if (!r.ok) throw new Error('http');
             row.blessed = !row.blessed;
             if (admCache) {
@@ -2732,7 +2887,19 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await fetch(DB + '/feedback/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const user = await ensureAuth();
+            if (!user) {
+                btn.disabled = false;
+                btn.textContent = S.admin.delete;
+                return;
+            }
+            const r = await fetch(await withAuth(DB + '/feedback/' + encodeURIComponent(id) + '.json'), {method: 'DELETE'});
+            if (r.status === 401 || r.status === 403) {
+                btn.disabled = false;
+                btn.textContent = S.admin.delete;
+                flash(S.auth.notAdmin);
+                return;
+            }
             if (!r.ok) throw new Error('http');
             if (admCache) {
                 admCache.feedback = admCache.feedback.filter(f => f.id !== id);
@@ -2751,7 +2918,19 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await fetch(DB + '/altars/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const user = await ensureAuth();
+            if (!user) {
+                btn.disabled = false;
+                btn.textContent = S.admin.altarDelete;
+                return;
+            }
+            const r = await fetch(await withAuth(DB + '/altars/' + encodeURIComponent(id) + '.json'), {method: 'DELETE'});
+            if (r.status === 401 || r.status === 403) {
+                btn.disabled = false;
+                btn.textContent = S.admin.altarDelete;
+                flash(S.auth.notAdmin);
+                return;
+            }
             if (!r.ok) throw new Error('http');
             delete admCache.altarNames[id];
             paintAdmin();
@@ -2982,10 +3161,18 @@
         });
         const base = {note: '/notes/', fb: '/feedback/', altar: '/altars/'};
         try {
+            const user = await ensureAuth();
+            if (!user) {
+                btn.disabled = false;
+                btn.textContent = S.admin.deviceDelete;
+                return;
+            }
+            const token = await user.getIdToken();
+            const authQuery = token ? '?auth=' + encodeURIComponent(token) : '';
             for (let i = 0; i < jobs.length; i += 6) {
                 const part = await Promise.all(jobs.slice(i, i + 6).map(async j => {
                     try {
-                        const r = await fetch(DB + base[j.kind] + encodeURIComponent(j.id) + '.json', {method: 'DELETE'});
+                        const r = await fetch(DB + base[j.kind] + encodeURIComponent(j.id) + '.json' + authQuery, {method: 'DELETE'});
                         return r.ok ? j : null;
                     } catch (_) {
                         return null;
@@ -3348,14 +3535,16 @@
             flash(S.altars.nameBad);
             return;
         }
+        const user = await ensureAuth();
+        if (!user) return;
         altarNewBtn.disabled = true;
         altarNewBtn.textContent = S.altars.creating;
         try {
             const id = randomAltarId();
-            const r = await fetch(DB + '/altars/' + id + '.json', {
+            const r = await fetch(await withAuth(DB + '/altars/' + id + '.json'), {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name, device: clientId(), createdAt: {'.sv': 'timestamp'}})
+                body: JSON.stringify({name, device: clientId(), uid: user.uid, createdAt: {'.sv': 'timestamp'}})
             });
             if (!r.ok) throw new Error('http');
             guardMark('altar');
@@ -3444,16 +3633,19 @@
             flash(S.feedback.banned);
             return;
         }
+        const user = await ensureAuth();
+        if (!user) return;
         feedbackSend.disabled = true;
         feedbackSend.textContent = S.feedback.sending;
         try {
-            const r = await fetch(DB + '/feedback.json', {
+            const r = await fetch(await withAuth(DB + '/feedback.json'), {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
                     text: text.slice(0, 600),
                     altar: currentAltar,
                     device: clientId(),
+                    uid: user.uid,
                     createdAt: {'.sv': 'timestamp'}
                 })
             });
@@ -3535,6 +3727,8 @@
     }
 
     function iLiked(id) {
+        const c = candles.get(id);
+        if (c && c.note && c.note.liked) return true;
         return !!myLikes()[id];
     }
 
@@ -3562,9 +3756,10 @@
         likeBusy = true;
         likeBtn.disabled = true;
         try {
-            // пишем лайк отдельным ключом устройства, чтобы правила базы могли
-            // разрешить только добавление своего и не давали перезаписывать чужие
-            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(clientId()) + '.json', {
+            // один аккаунт — один голос: ключ лайка совпадает с uid вошедшего
+            const user = await ensureAuth();
+            if (!user) return;
+            const r = await fetch(await withAuth(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(user.uid) + '.json'), {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: '1'
@@ -3761,11 +3956,22 @@
             return;
         }
 
-        const id = (crypto.randomUUID ? crypto.randomUUID() : String(Math.random()).slice(2))
-            .replace(/-/g, '').slice(0, 12);
+        const user = await ensureAuth();
+        if (!user) return;
+        // одна свечка на аккаунт: ключ записки — uid вошедшего
+        const id = user.uid;
 
         try {
-            const r = await fetch(DB + '/notes/' + id + '.json', {
+            const prev = await fetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {cache: 'no-store'});
+            if (prev.ok && (await prev.json())) {
+                flash(S.form.flash.already);
+                return;
+            }
+        } catch (_) {
+        }
+
+        try {
+            const r = await fetch(await withAuth(DB + '/notes/' + encodeURIComponent(id) + '.json'), {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
@@ -3773,10 +3979,15 @@
                     name, text, days: selectedDays,
                     spot: spot == null ? -1 : spot,
                     device: clientId(),
+                    uid: id,
                     createdAt: {'.sv': 'timestamp'}
                 })
             });
             if (!r.ok) {
+                if (r.status === 401 || r.status === 403) {
+                    flash(S.form.flash.already);
+                    return;
+                }
                 flash(S.form.flash.rejected);
                 return;
             }
@@ -4250,6 +4461,7 @@
     }
 
     (async function boot() {
+        initAuth();
         await resolveAltar();
         paintAltarName();
         await load();

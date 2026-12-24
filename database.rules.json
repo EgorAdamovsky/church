@@ -2,13 +2,29 @@
   "rules": {
     ".read": false,
     ".write": false,
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && $uid === auth.uid",
+        ".write": false,
+        ".validate": "newData.isBoolean()"
+      }
+    },
     "altars": {
       ".read": true,
       "$id": {
-        ".write": "!data.exists() || !newData.exists()",
-        ".validate": "data.exists() || (newData.hasChildren(['name', 'createdAt']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000)",
+        ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true))",
+        ".validate": "data.exists() || (newData.hasChildren(['name', 'createdAt', 'uid']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid)",
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000"
+        },
         "device": {
           ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16}$/)"
+        },
+        "uid": {
+          ".validate": "newData.isString() && auth != null && newData.val() === auth.uid"
         },
         "$other": {
           ".validate": false
@@ -19,17 +35,38 @@
       ".read": true,
       ".indexOn": ["createdAt"],
       "$id": {
-        ".write": "!data.exists() || !newData.exists()",
-        ".validate": "data.exists() || (newData.hasChildren(['altar', 'name', 'text', 'days', 'spot', 'createdAt']) && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 280 && newData.child('days').isNumber() && newData.child('days').val() >= 1 && newData.child('days').val() <= 30 && newData.child('spot').isNumber() && newData.child('spot').val() >= -1 && newData.child('spot').val() <= 19 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && !newData.child('likes').exists() && !newData.child('blessed').exists())",
+        ".write": "(!data.exists() && auth != null && $id === auth.uid && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true))",
+        ".validate": "data.exists() || (newData.hasChildren(['altar', 'name', 'text', 'days', 'spot', 'createdAt', 'uid']) && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 280 && newData.child('days').isNumber() && newData.child('days').val() >= 1 && newData.child('days').val() <= 30 && newData.child('spot').isNumber() && newData.child('spot').val() >= -1 && newData.child('spot').val() <= 19 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid && !newData.child('likes').exists() && !newData.child('blessed').exists())",
+        "altar": {
+          ".validate": "newData.isString() && (newData.val() === 'main' || newData.val().matches(/^[a-z0-9]{6,20}$/))"
+        },
+        "name": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 20"
+        },
+        "text": {
+          ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 280"
+        },
+        "days": {
+          ".validate": "newData.isNumber() && newData.val() >= 1 && newData.val() <= 30"
+        },
+        "spot": {
+          ".validate": "newData.isNumber() && newData.val() >= -1 && newData.val() <= 19"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 60000"
+        },
+        "uid": {
+          ".validate": "newData.isString() && auth != null && newData.val() === auth.uid"
+        },
         "likes": {
-          "$uid": {
-            ".write": "root.child('notes').child($id).exists() && !data.exists()",
-            ".validate": "$uid.matches(/^[a-z0-9]{16}$/) && newData.val() == 1"
+          "$likeUid": {
+            ".write": "auth != null && $likeUid === auth.uid && root.child('notes').child($id).exists() && !data.exists()",
+            ".validate": "newData.val() == 1"
           }
         },
         "blessed": {
-          ".write": "!newData.exists() || newData.isBoolean()",
-          ".validate": "!newData.exists() || newData.isBoolean()"
+          ".write": "auth != null && root.child('admins').child(auth.uid).val() === true",
+          ".validate": "newData.isBoolean()"
         },
         "device": {
           ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16}$/)"
@@ -42,8 +79,20 @@
     "feedback": {
       ".read": true,
       "$id": {
-        ".write": "!data.exists() || !newData.exists()",
-        ".validate": "data.exists() || (newData.hasChildren(['text', 'altar', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000)",
+        ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || root.child('admins').child(auth.uid).val() === true))",
+        ".validate": "data.exists() || (newData.hasChildren(['text', 'altar', 'createdAt', 'uid']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid)",
+        "text": {
+          ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 600"
+        },
+        "altar": {
+          ".validate": "newData.isString() && (newData.val() === 'main' || newData.val().matches(/^[a-z0-9]{6,20}$/))"
+        },
+        "createdAt": {
+          ".validate": "newData.isNumber() && newData.val() <= now + 60000 && newData.val() >= now - 60000"
+        },
+        "uid": {
+          ".validate": "newData.isString() && auth != null && newData.val() === auth.uid"
+        },
         "device": {
           ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16}$/)"
         },

@@ -16,3 +16,6 @@ docs/dbg*.png
 
 # скриншоты из переписки (могут содержать личные данные)
 uploads/
+
+# личный конфиг Firebase (на сайт попадает из секретов GitHub Actions)
+js/firebase-config.js

@@ -1092,6 +1092,33 @@ body::after {
     white-space: nowrap;
 }
 
+#admAuth {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    flex-wrap: wrap;
+    gap: 6px 10px;
+    min-width: 0;
+}
+
+#admAuth button {
+    border: 0;
+    background: transparent;
+    color: var(--muted);
+    font: inherit;
+    font-size: 12px;
+    text-decoration: underline dotted;
+    cursor: pointer;
+    white-space: nowrap;
+}
+
+#admUid {
+    color: var(--muted);
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px;
+    word-break: break-all;
+}
+
 #admTools {
     display: flex;
     align-items: center;
