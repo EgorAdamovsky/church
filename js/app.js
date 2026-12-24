@@ -252,8 +252,10 @@
                     const prev = authUser ? authUser.uid : '';
                     authUser = u || null;
                     const next = authUser ? authUser.uid : '';
+                    if (authUser) saveProfile(authUser);
                     paintAuthUi();
                     if (prev !== next) load();
+                    if (!adminPanel.hidden && admCache) renderAdmin();
                 });
                 paintAuthUi();
                 if (authUser) load();
@@ -308,6 +310,7 @@
         }
         if (fbAuth.currentUser) {
             authUser = fbAuth.currentUser;
+            saveProfile(authUser);
             return fbAuth.currentUser;
         }
         try {
@@ -315,6 +318,7 @@
             provider.setCustomParameters({prompt: 'select_account'});
             const res = await fbAuth.signInWithPopup(provider);
             authUser = res.user;
+            saveProfile(authUser);
             paintAuthUi();
             return res.user;
         } catch (err) {
@@ -339,6 +343,27 @@
             return url + (url.indexOf('?') >= 0 ? '&' : '?') + 'auth=' + encodeURIComponent(token);
         } catch (_) {
             return url;
+        }
+    }
+
+    // имя и почта из Google-аккаунта: лежат в profiles/<uid>,
+    // читать их может только админ, записывает только сам владелец
+    let profileSavedKey = '';
+    async function saveProfile(user) {
+        if (!user || !user.uid) return;
+        const name = typeof user.displayName === 'string' ? user.displayName.trim().slice(0, 80) : '';
+        const email = typeof user.email === 'string' ? user.email.trim().slice(0, 120) : '';
+        if (!name && !email) return;
+        const key = user.uid + '|' + name + '|' + email;
+        if (profileSavedKey === key) return;
+        try {
+            const r = await fetch(await withAuth(DB + '/profiles/' + encodeURIComponent(user.uid) + '.json'), {
+                method: 'PUT',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({name, email, updatedAt: Date.now()})
+            });
+            if (r.ok) profileSavedKey = key;
+        } catch (_) {
         }
     }
 
@@ -2790,6 +2815,20 @@
         return S.admin.freeSpot;
     }
 
+    function admProfile(uid) {
+        const p = admCache && admCache.profiles && admCache.profiles[uid];
+        return p && (p.name || p.email) ? p : null;
+    }
+
+    // подпись аккаунта: имя из Google, если оно уже сохранено, иначе uid
+    function admAccountLabel(uid) {
+        const p = admProfile(uid);
+        const shown = p ? (p.name || p.email) : '';
+        return shown
+            ? S.format(S.admin.accountNamed, {name: shown, id: uid})
+            : S.format(S.admin.account, {id: uid});
+    }
+
     function admRowEl(row) {
         const wrap = document.createElement('div');
         wrap.className = 'admRow' + (row.active ? '' : ' arch');
@@ -2818,7 +2857,7 @@
         mt.textContent = S.format(S.admin.meta, {
             place: admPlace(row), date: admDate(row.createdAt), days: row.days
         }) + (row.device ? ' · ' + S.format(S.admin.device, {id: row.device.slice(0, 8)}) : '')
-          + (row.uid ? ' · ' + S.format(S.admin.account, {id: row.uid}) : '');
+          + (row.uid ? ' · ' + admAccountLabel(row.uid) : '');
 
         body.append(head, tx, mt);
 
@@ -2887,7 +2926,7 @@
         mt.textContent = admDate(f.createdAt)
             + (f.altar ? ' · ' + admAltarLabel(f.altar, admCache.altarNames) : '')
             + (f.device ? ' · ' + S.format(S.admin.device, {id: f.device.slice(0, 8)}) : '')
-            + (f.uid ? ' · ' + S.format(S.admin.account, {id: f.uid}) : '');
+            + (f.uid ? ' · ' + admAccountLabel(f.uid) : '');
 
         body.append(tx, mt);
 
@@ -2988,7 +3027,7 @@
             if (admFilter === 'active' && !row.active) return false;
             if (admFilter === 'archive' && row.active) return false;
             if (!q) return true;
-            return (row.name + ' ' + row.text + ' ' + (row.uid || '')).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
+            return (row.name + ' ' + row.text + ' ' + (row.uid ? admAccountLabel(row.uid) : '')).toLowerCase().replace(/ё/g, 'е').indexOf(q) >= 0;
         });
 
         admList.innerHTML = '';
@@ -3046,7 +3085,7 @@
             });
             const ameta = altarNames[id];
             if (id !== DEFAULT_ALTAR && ameta && typeof ameta === 'object' && typeof ameta.uid === 'string' && ameta.uid) {
-                gmeta.textContent += ' · ' + S.format(S.admin.account, {id: ameta.uid});
+                gmeta.textContent += ' · ' + admAccountLabel(ameta.uid);
             }
 
             const right = document.createElement('span');
@@ -3148,6 +3187,7 @@
         const hm = document.createElement('span');
         hm.className = 'admGroupMeta';
         hm.textContent = S.format(isUid ? S.admin.accountsMeta : S.admin.violatorsMeta, {n: list.length});
+        if (isUid && !admCache.profilesAuthed) hm.textContent += ' · ' + S.admin.accountsAuthHint;
         hd.append(hn, hm);
         const body = document.createElement('div');
         body.className = 'admGroupBody';
@@ -3159,10 +3199,14 @@
             info.className = 'admBody';
             const nm = document.createElement('b');
             nm.className = 'admName';
-            nm.textContent = v.who;
+            const prof = isUid ? admProfile(v.who) : null;
+            nm.textContent = prof ? (prof.name || prof.email) : v.who;
             const mt = document.createElement('div');
             mt.className = 'admMeta';
-            mt.textContent = S.format(S.admin.violatorsRow, {
+            const whoMeta = isUid
+                ? (prof ? ((prof.name && prof.email ? prof.email + ' · ' : '') + S.format(S.admin.account, {id: v.who}) + ' · ') : '')
+                : '';
+            mt.textContent = whoMeta + S.format(S.admin.violatorsRow, {
                 notes: v.notes, feedback: v.feedback, altars: v.altars,
                 date: v.last ? admDate(v.last) : S.admin.unknownDate
             });
@@ -3264,6 +3308,26 @@
             } catch (_) {
                 altarNames = {};
             }
+            let profiles = {};
+            let profilesAuthed = false;
+            try {
+                if (authUser) {
+                    const pr = await fetch(await withAuth(DB + '/profiles.json'), {cache: 'no-store'});
+                    if (pr.ok) {
+                        const pdata = (await pr.json()) || {};
+                        Object.keys(pdata).forEach(uid => {
+                            const p = pdata[uid] || {};
+                            profiles[uid] = {
+                                name: typeof p.name === 'string' ? p.name.slice(0, 80) : '',
+                                email: typeof p.email === 'string' ? p.email.slice(0, 120) : ''
+                            };
+                        });
+                        profilesAuthed = true;
+                    }
+                }
+            } catch (_) {
+                profiles = {};
+            }
             let feedback = [];
             try {
                 const fr = await fetch(DB + '/feedback.json', {cache: 'no-store'});
@@ -3305,7 +3369,7 @@
                 };
             }).sort((a, b) => (Number(b.active) - Number(a.active)) || (b.createdAt - a.createdAt));
 
-            admCache = {rows, altarNames, feedback};
+            admCache = {rows, altarNames, feedback, profiles, profilesAuthed};
             paintStats();
             paintAdmin();
         } catch (_) {
