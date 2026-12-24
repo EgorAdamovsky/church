@@ -419,7 +419,8 @@
     // отдельный проход по пикселям травы. держим ровно столько, чтобы свет читался
     MAX_LIGHT = LITE ? 3 : 6;
     const renderer = new THREE.WebGLRenderer({antialias: !LITE, powerPreference: 'high-performance'});
-    renderer.setPixelRatio(Math.min(devicePixelRatio, LITE ? 1 : 2));
+    const baseDpr = Math.min(devicePixelRatio, LITE ? 1 : 2);
+    renderer.setPixelRatio(baseDpr);
     renderer.setSize(innerWidth, innerHeight);
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -1550,6 +1551,9 @@
     const grassGeo = tuftGeometry();
     const farGrassGeo = farTuftGeometry();
     const grassMat = grassMaterial();
+    // слои травы: при жёсткой нехватке мощности режем не всё поле,
+    // а только число рисуемых пучков (mesh.count), форма и вид остаются
+    const grassLayers = [];
 
     const GRASS_TONES = [0x0f1d15, 0x122318, 0x16291c, 0x1a2e20, 0x1e3323, 0x223826, 0x263d2a];
     // густая трава — главный пожиратель пикселей на телефоне: режем число
@@ -1601,6 +1605,7 @@
         if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
         scene.add(mesh);
         heavyMeshes.push(mesh);
+        grassLayers.push({mesh, base: n});
     }
 
     // три перекрывающихся полосы: густая короткая у камня, выше и шире к туману
@@ -1982,6 +1987,7 @@
         fern.instanceMatrix.needsUpdate = true;
         scene.add(fern);
         heavyMeshes.push(fern);
+        grassLayers.push({mesh: fern, base: fern.count});
 
         const logMat = new THREE.MeshStandardMaterial({
             color: 0x1f1c1a, roughness: 1, flatShading: true
@@ -4359,11 +4365,75 @@
     const clock = new THREE.Clock();
     let tGlobal = 0;
 
-    let fpsAccum = 0, fpsFrames = 0, perfDowngraded = false;
+    let fpsAccum = 0, fpsFrames = 0;
+    let perfWarmup = 2.5;        // даём сцене прогреться и скомпилировать шейдеры
+    let perfLow = 0, perfHigh = 0;
+    let shadowsOff = false, lightsTrimmed = false, grassCut = 0;
+    const MIN_DPR = 0.6;         // ниже уже мыло, а не экономия
+
+    function trimGrass(frac) {
+        grassLayers.forEach(l => {
+            l.mesh.count = Math.max(1, Math.floor(l.base * frac));
+        });
+    }
+
+    function dropExtraLights(limit) {
+        let n = 0;
+        candles.forEach(c => { if (c.light) n++; });
+        if (n <= limit) return;
+        candles.forEach(c => {
+            if (n > limit && c.light) {
+                c.group.remove(c.light);
+                if (c.light.dispose) c.light.dispose();
+                c.light = null;
+                n--;
+            }
+        });
+    }
+
+    // одна ступень деградации. Порядок: разрешение → тени → плотность травы →
+    // лишние источники света и искры. Трава не исчезает целиком никогда.
+    function degradeQuality() {
+        const dpr = renderer.getPixelRatio();
+        if (dpr > MIN_DPR + 0.001) {
+            renderer.setPixelRatio(Math.max(MIN_DPR, dpr * 0.8));
+            renderer.setSize(innerWidth, innerHeight);
+            return true;
+        }
+        if (!shadowsOff) {
+            shadowsOff = true;
+            renderer.shadowMap.enabled = false;
+            moonLight.castShadow = false;
+            if (ground) ground.receiveShadow = false;
+            return true;
+        }
+        if (grassCut === 0) {
+            grassCut = 1;
+            trimGrass(0.65);
+            return true;
+        }
+        if (!lightsTrimmed) {
+            lightsTrimmed = true;
+            MAX_LIGHT = Math.min(MAX_LIGHT, 2);
+            dropExtraLights(MAX_LIGHT);
+            sparkCount = 0;
+            flyCount = 0;
+            sparkGeo.setDrawRange(0, 0);
+            flyGeo.setDrawRange(0, 0);
+            return true;
+        }
+        if (grassCut === 1) {
+            grassCut = 2;
+            trimGrass(0.42);
+            return true;
+        }
+        return false;
+    }
 
     function animate() {
         requestAnimationFrame(animate);
-        const dt = Math.min(clock.getDelta(), 0.05);
+        const rawDt = clock.getDelta();
+        const dt = Math.min(rawDt, 0.05);
         // пока открыта мини-игра, сцена за ней не перерисовывается:
         // на телефоне это экономит почти весь бюджет кадра
         if (!$('game').hidden) return;
@@ -4459,28 +4529,43 @@
 
         placeTip();
 
-        // если кадр проседает — снижаем детализацию на лету без перезагрузки
-        if (!perfDowngraded && !document.hidden) {
-            fpsAccum += dt;
-            fpsFrames++;
-            if (fpsAccum >= 2) {
-                const fps = fpsFrames / fpsAccum;
-                fpsAccum = 0;
-                fpsFrames = 0;
-                if (fps < 40) {
-                    perfDowngraded = true;
-                    renderer.setPixelRatio(Math.min(renderer.getPixelRatio(), 0.75));
-                    renderer.shadowMap.enabled = false;
-                    moonLight.castShadow = false;
-                    if (ground) ground.receiveShadow = false;
-                    heavyMeshes.forEach(m => { m.visible = false; });
-                    sparkCount = 0;
-                    flyCount = 0;
-                    sparkGeo.setDrawRange(0, 0);
-                    flyGeo.setDrawRange(0, 0);
-                    MAX_LIGHT = 2;
+        // адаптивное качество: при просадке FPS сначала снижаем разрешение
+        // рендера, траву оставляем на месте; поднимаем обратно, если полегчало
+        if (!document.hidden && rawDt > 0 && rawDt < 0.25) {
+            if (perfWarmup > 0) {
+                perfWarmup -= rawDt;
+            } else {
+                fpsAccum += rawDt;
+                fpsFrames++;
+                if (fpsAccum >= 1.2) {
+                    const fps = fpsFrames / fpsAccum;
+                    fpsAccum = 0;
+                    fpsFrames = 0;
+                    if (fps < 46) {
+                        perfHigh = 0;
+                        perfLow++;
+                        if (perfLow >= 2 && degradeQuality()) {
+                            perfLow = 0;
+                            perfWarmup = 0.4; // перекомпиляция после смены теней/света
+                        }
+                    } else if (fps > 57 && renderer.getPixelRatio() < baseDpr - 0.001) {
+                        perfLow = 0;
+                        perfHigh++;
+                        if (perfHigh >= 3) {
+                            perfHigh = 0;
+                            renderer.setPixelRatio(Math.min(baseDpr, renderer.getPixelRatio() / 0.8));
+                            renderer.setSize(innerWidth, innerHeight);
+                            perfWarmup = 0.4;
+                        }
+                    } else {
+                        perfLow = 0;
+                        perfHigh = 0;
+                    }
                 }
             }
+        } else if (rawDt >= 0.25) {
+            fpsAccum = 0;
+            fpsFrames = 0;
         }
 
         renderer.render(scene, camera);
