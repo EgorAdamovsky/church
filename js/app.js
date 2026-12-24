@@ -2247,21 +2247,37 @@
 
     // ---------- данные ----------
     let loadFailShown = false;
+    async function fetchNotes() {
+        // берём только те записи, что ещё могут гореть (свечка живёт не дольше
+        // MAX_DAYS с учётом растяжки лайками), чтобы старый архив не тянуть
+        // и не упереться в лимит размера ответа Firebase (413)
+        const cutoff = Date.now() - MAX_DAYS * DAY * (1 + LIKE_CAP * LIKE_STEP);
+        let r = await fetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
+        // пока в правилах Firebase нет .indexOn для createdAt, запрос по дате
+        // отвечает 400 — тогда грузим ветку целиком, как раньше
+        if (r.status === 400) r = await fetch(DB + '/notes.json', {cache: 'no-store'});
+        if (r.ok) return (await r.json()) || {};
+        // ветка целиком не читается (например, после чистки база отвечает 400
+        // на общий запрос) — берём только список ключей и тянем записки по одной
+        const s = await fetch(DB + '/notes.json?shallow=true', {cache: 'no-store'});
+        if (!s.ok) throw new Error('http ' + r.status);
+        const keys = Object.keys((await s.json()) || {});
+        if (keys.length > 300) throw new Error('too many notes: ' + keys.length);
+        const out = {};
+        for (let i = 0; i < keys.length; i += 8) {
+            const part = await Promise.all(keys.slice(i, i + 8).map(async k => {
+                const nr = await fetch(DB + '/notes/' + encodeURIComponent(k) + '.json', {cache: 'no-store'});
+                return nr.ok ? [k, await nr.json()] : null;
+            }));
+            part.forEach(x => { if (x && x[1]) out[x[0]] = x[1]; });
+        }
+        return out;
+    }
+
     async function load() {
         try {
-            // берём только те записи, что ещё могут гореть (свечка живёт не дольше
-            // MAX_DAYS с учётом растяжки лайками), чтобы старый архив не тянуть
-            // и не упереться в лимит размера ответа Firebase (413)
-            const cutoff = Date.now() - MAX_DAYS * DAY * (1 + LIKE_CAP * LIKE_STEP);
-            let r = await fetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
-            // пока в правилах Firebase нет .indexOn для createdAt, запрос по дате
-            // отвечает 400 — тогда грузим ветку целиком, как раньше
-            if (r.status === 400) r = await fetch(DB + '/notes.json', {cache: 'no-store'});
-            // база может не отдать ответ (например, 413, если ветка разрослась):
-            // раньше ошибка глоталась молча и на сцене просто не было свечей
-            if (!r.ok) throw new Error('http ' + r.status);
+            const data = await fetchNotes();
             loadFailShown = false;
-            const data = (await r.json()) || {};
             const now = Date.now();
             // просроченные записи не трогаем: они остаются в Firebase как архив
             const notes = Object.keys(data).map(id => {
