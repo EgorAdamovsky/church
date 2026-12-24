@@ -12,7 +12,7 @@
     "altars": {
       ".read": true,
       "$id": {
-        ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || (auth.uid === 'XNLgRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)))",
+        ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || (auth.uid === 'XNLqRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)))",
         ".validate": "data.exists() || (newData.hasChildren(['name', 'createdAt', 'uid']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid)",
         "name": {
           ".validate": "newData.isString() && newData.val().length >= 2 && newData.val().length <= 24"
@@ -35,7 +35,7 @@
       ".read": true,
       ".indexOn": ["createdAt"],
       "$id": {
-        ".write": "(!data.exists() && auth != null && $id === auth.uid && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || (auth.uid === 'XNLgRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)))",
+        ".write": "(!data.exists() && auth != null && $id === auth.uid && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || (auth.uid === 'XNLqRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)))",
         ".validate": "data.exists() || (newData.hasChildren(['altar', 'name', 'text', 'days', 'spot', 'createdAt', 'uid']) && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('name').isString() && newData.child('name').val().length >= 1 && newData.child('name').val().length <= 20 && newData.child('text').isString() && newData.child('text').val().length >= 1 && newData.child('text').val().length <= 280 && newData.child('days').isNumber() && newData.child('days').val() >= 1 && newData.child('days').val() <= 30 && newData.child('spot').isNumber() && newData.child('spot').val() >= -1 && newData.child('spot').val() <= 19 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid && !newData.child('likes').exists() && !newData.child('blessed').exists())",
         "altar": {
           ".validate": "newData.isString() && (newData.val() === 'main' || newData.val().matches(/^[a-z0-9]{6,20}$/))"
@@ -65,7 +65,7 @@
           }
         },
         "blessed": {
-          ".write": "auth != null && (auth.uid === 'XNLgRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)",
+          ".write": "auth != null && (auth.uid === 'XNLqRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)",
           ".validate": "newData.isBoolean()"
         },
         "device": {
@@ -79,7 +79,7 @@
     "feedback": {
       ".read": true,
       "$id": {
-        ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || (auth.uid === 'XNLgRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)))",
+        ".write": "(!data.exists() && auth != null && newData.child('uid').val() === auth.uid) || (data.exists() && !newData.exists() && auth != null && (data.child('uid').val() === auth.uid || (auth.uid === 'XNLqRCCUsvXne5CpG3xBiXs98732' || root.child('admins').child(auth.uid).val() === true)))",
         ".validate": "data.exists() || (newData.hasChildren(['text', 'altar', 'createdAt', 'uid']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000 && newData.child('uid').isString() && newData.child('uid').val() === auth.uid)",
         "text": {
           ".validate": "newData.isString() && newData.val().length >= 3 && newData.val().length <= 600"
