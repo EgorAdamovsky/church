@@ -3,67 +3,6 @@
     const S = window.ALTAR_STRINGS;
     const DB = 'https://church-7e680-default-rtdb.europe-west1.firebasedatabase.app';
 
-    // ---------- App Check (reCAPTCHA v3) ----------
-    // прикладываем токен к каждому запросу в базу: после включения Enforce
-    // в Firebase Console запросы без валидного токена отклоняются
-    function loadScript(src) {
-        return new Promise((resolve, reject) => {
-            const s = document.createElement('script');
-            s.src = src;
-            s.async = true;
-            s.onload = resolve;
-            s.onerror = () => reject(new Error('script'));
-            document.head.appendChild(s);
-        });
-    }
-
-    function initAppCheck() {
-        const cfg = window.ALTAR_FIREBASE;
-        if (!cfg || !cfg.apiKey || !cfg.appId || !cfg.appCheckSiteKey) return null;
-        const ver = '10.14.1';
-        return Promise.all([
-            loadScript('https://www.gstatic.com/firebasejs/' + ver + '/firebase-app-compat.js'),
-            loadScript('https://www.gstatic.com/firebasejs/' + ver + '/firebase-app-check-compat.js')
-        ]).then(() => {
-            firebase.initializeApp({
-                apiKey: cfg.apiKey,
-                authDomain: cfg.authDomain,
-                databaseURL: cfg.databaseURL,
-                projectId: cfg.projectId,
-                appId: cfg.appId
-            });
-            const ac = firebase.appCheck();
-            // Firebase больше не принимает классический reCAPTCHA v3 — используем
-            // Fraud Defense (reCAPTCHA Enterprise), ключ создаётся в Google Cloud
-            // Console того же проекта: Security -> Fraud Defense -> Create key (Web, score-based)
-            ac.activate(new firebase.appCheck.ReCaptchaEnterpriseProvider(cfg.appCheckSiteKey), true);
-            return ac;
-        }).catch(() => null);
-    }
-
-    const appCheckReady = initAppCheck();
-
-    async function appCheckToken() {
-        if (!appCheckReady) return null;
-        try {
-            const ac = await appCheckReady;
-            if (!ac) return null;
-            const res = await ac.getToken(false);
-            return res && res.token ? res.token : null;
-        } catch (_) {
-            return null;
-        }
-    }
-
-    // все запросы к базе идут через эту обёртку
-    async function dbFetch(url, opts) {
-        opts = opts || {};
-        const headers = Object.assign({}, opts.headers || {});
-        const tok = await appCheckToken();
-        if (tok) headers['X-Firebase-AppCheck'] = tok;
-        return fetch(url, Object.assign({}, opts, {headers}));
-    }
-
     const DAY = 86400000;
     const BASE_DAYS = 7;
     // цветы-лайки: каждый цветок растягивает срок горения на десятую часть,
@@ -113,6 +52,118 @@
             }
             return false;
         });
+    }
+
+    // ---------- защита от спама (без капчи) ----------
+    // клиентские барьеры: отсекают простых ботов и хулиганов с сайта,
+    // но не заменяют серверные ограничения (см. README)
+    const SPAM_KEY = 'altar.guard';
+    const MIN_SUBMIT_MS = 1500;
+    const NOTE_COOLDOWN = 20000;
+    const NOTE_HOURLY = 10;
+    const FEEDBACK_COOLDOWN = 30000;
+    const FEEDBACK_HOURLY = 5;
+    const ALTAR_COOLDOWN = 120000;
+    const ALTAR_HOURLY = 3;
+    let formOpenedAt = Date.now(), feedbackOpenedAt = Date.now(), altarOpenedAt = Date.now();
+
+    function guardStore() {
+        try {
+            const v = JSON.parse(localStorage.getItem(SPAM_KEY) || '{}');
+            return v && typeof v === 'object' ? v : {};
+        } catch (_) {
+            return {};
+        }
+    }
+
+    function guardSave(g) {
+        try {
+            localStorage.setItem(SPAM_KEY, JSON.stringify(g));
+        } catch (_) {
+        }
+    }
+
+    // журнал срабатываний на этом устройстве: пригодится, если разбирать жалобы
+    function guardLog(kind) {
+        const g = guardStore();
+        const log = Array.isArray(g.log) ? g.log : [];
+        log.push({t: Date.now(), kind});
+        g.log = log.slice(-50);
+        guardSave(g);
+    }
+
+    function guardWait(kind, cooldown) {
+        const last = Number(guardStore()[kind] || 0);
+        const left = last ? cooldown - (Date.now() - last) : 0;
+        return left > 0 ? Math.ceil(left / 1000) : 0;
+    }
+
+    function guardHourly(kind) {
+        const g = guardStore();
+        const now = Date.now();
+        const list = Array.isArray(g[kind + 'Hour']) ? g[kind + 'Hour'] : [];
+        return list.filter(t => now - t < 3600000).length;
+    }
+
+    function guardMark(kind) {
+        const g = guardStore();
+        const now = Date.now();
+        g[kind] = now;
+        const key = kind + 'Hour';
+        const list = Array.isArray(g[key]) ? g[key].filter(t => now - t < 3600000) : [];
+        list.push(now);
+        g[key] = list;
+        guardSave(g);
+    }
+
+    // скрытое поле заполняют только боты; человек не может отправить форму
+    // быстрее, чем за полторы секунды после открытия
+    function botTrap(formEl, openedAt) {
+        const hp = formEl.querySelector('input.hp');
+        if (hp && hp.value.trim()) return true;
+        return Date.now() - openedAt < MIN_SUBMIT_MS;
+    }
+
+    function looksLikeSpam(text) {
+        const links = (text.match(/https?:\/\/|www\.|t\.me\/|telegram\.me\/|\.(?:ru|com|net|org|io|xyz|top|shop|club)\b/gi) || []).length;
+        if (links >= 3) return true;
+        return /(.)\1{14,}/u.test(text);
+    }
+
+    // одинаковый текст с одного устройства чаще раза в 10 минут — спам
+    function duplicateNote(text) {
+        const g = guardStore(), last = g.lastNote;
+        if (!last || typeof last.text !== 'string') return false;
+        if (Date.now() - Number(last.t || 0) > 600000) return false;
+        const norm = s => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
+        return norm(last.text) === norm(text);
+    }
+
+    function rememberNote(text) {
+        const g = guardStore();
+        g.lastNote = {text: String(text), t: Date.now()};
+        guardSave(g);
+    }
+
+    // общая проверка перед отправкой: бот, частый гость или спам
+    // возвращает текст плашки или '' если всё можно
+    function guardCheck(kind, formEl, openedAt) {
+        if (botTrap(formEl, openedAt)) {
+            guardLog('bot');
+            return S.spam.wait;
+        }
+        const cooldowns = {note: NOTE_COOLDOWN, feedback: FEEDBACK_COOLDOWN, altar: ALTAR_COOLDOWN};
+        const limits = {note: NOTE_HOURLY, feedback: FEEDBACK_HOURLY, altar: ALTAR_HOURLY};
+        const wait = guardWait(kind, cooldowns[kind]);
+        if (wait > 0) {
+            guardLog('rate');
+            return S.format(S.spam.waitSec, {n: wait});
+        }
+        if (guardHourly(kind) >= limits[kind]) {
+            guardLog('rate');
+            return S.spam.waitHour;
+        }
+        return '';
     }
 
     const $ = id => document.getElementById(id);
@@ -2314,21 +2365,21 @@
         // MAX_DAYS с учётом растяжки лайками), чтобы старый архив не тянуть
         // и не упереться в лимит размера ответа Firebase (413)
         const cutoff = Date.now() - MAX_DAYS * DAY * (1 + LIKE_CAP * LIKE_STEP);
-        let r = await dbFetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
+        let r = await fetch(DB + '/notes.json?orderBy=%22createdAt%22&startAt=' + cutoff, {cache: 'no-store'});
         // пока в правилах Firebase нет .indexOn для createdAt, запрос по дате
         // отвечает 400 — тогда грузим ветку целиком, как раньше
-        if (r.status === 400) r = await dbFetch(DB + '/notes.json', {cache: 'no-store'});
+        if (r.status === 400) r = await fetch(DB + '/notes.json', {cache: 'no-store'});
         if (r.ok) return (await r.json()) || {};
         // ветка целиком не читается (например, после чистки база отвечает 400
         // на общий запрос) — берём только список ключей и тянем записки по одной
-        const s = await dbFetch(DB + '/notes.json?shallow=true', {cache: 'no-store'});
+        const s = await fetch(DB + '/notes.json?shallow=true', {cache: 'no-store'});
         if (!s.ok) throw new Error('http ' + r.status);
         const keys = Object.keys((await s.json()) || {});
         if (keys.length > 300) throw new Error('too many notes: ' + keys.length);
         const out = {};
         for (let i = 0; i < keys.length; i += 8) {
             const part = await Promise.all(keys.slice(i, i + 8).map(async k => {
-                const nr = await dbFetch(DB + '/notes/' + encodeURIComponent(k) + '.json', {cache: 'no-store'});
+                const nr = await fetch(DB + '/notes/' + encodeURIComponent(k) + '.json', {cache: 'no-store'});
                 return nr.ok ? [k, await nr.json()] : null;
             }));
             part.forEach(x => { if (x && x[1]) out[x[0]] = x[1]; });
@@ -2536,7 +2587,7 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await dbFetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             removeCandle(id);
             // убираем строку из уже загруженного списка: без перезапроса и без прыжка наверх
@@ -2605,7 +2656,7 @@
         mt.className = 'admMeta';
         mt.textContent = S.format(S.admin.meta, {
             place: admPlace(row), date: admDate(row.createdAt), days: row.days
-        });
+        }) + (row.device ? ' · ' + S.format(S.admin.device, {id: row.device.slice(0, 8)}) : '');
 
         body.append(head, tx, mt);
 
@@ -2628,7 +2679,7 @@
     async function toggleBless(row, btn) {
         btn.disabled = true;
         try {
-            const r = await dbFetch(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json', {
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(row.id) + '/blessed.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify(row.blessed ? null : true)
@@ -2662,7 +2713,8 @@
         const mt = document.createElement('div');
         mt.className = 'admMeta';
         mt.textContent = admDate(f.createdAt)
-            + (f.altar ? ' · ' + admAltarLabel(f.altar, admCache.altarNames) : '');
+            + (f.altar ? ' · ' + admAltarLabel(f.altar, admCache.altarNames) : '')
+            + (f.device ? ' · ' + S.format(S.admin.device, {id: f.device.slice(0, 8)}) : '');
 
         body.append(tx, mt);
 
@@ -2680,7 +2732,7 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await dbFetch(DB + '/feedback/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const r = await fetch(DB + '/feedback/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             if (admCache) {
                 admCache.feedback = admCache.feedback.filter(f => f.id !== id);
@@ -2699,7 +2751,7 @@
         btn.disabled = true;
         btn.textContent = S.admin.deleting;
         try {
-            const r = await dbFetch(DB + '/altars/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
+            const r = await fetch(DB + '/altars/' + encodeURIComponent(id) + '.json', {method: 'DELETE'});
             if (!r.ok) throw new Error('http');
             delete admCache.altarNames[id];
             paintAdmin();
@@ -2838,9 +2890,134 @@
             admCache.feedback.forEach(f => fb.append(admFeedbackRow(f)));
             sec.append(fh, fb);
             admList.append(sec);
+
+            const violators = buildViolators();
+            if (violators) admList.append(violators);
         }
 
         admList.scrollTop = Math.min(top, admList.scrollHeight);
+    }
+
+    // сводка по устройствам: кто сколько записок, отзывов и алтарей оставил
+    function buildViolators() {
+        if (!admCache) return null;
+        const map = new Map();
+        const add = (device, kind, t) => {
+            if (typeof device !== 'string' || !/^[a-z0-9]{16}$/.test(device)) return;
+            let v = map.get(device);
+            if (!v) {
+                v = {device, notes: 0, feedback: 0, altars: 0, last: 0};
+                map.set(device, v);
+            }
+            v[kind]++;
+            const ts = Number(t);
+            if (isFinite(ts) && ts > v.last) v.last = ts;
+        };
+        admCache.rows.forEach(r => add(r.device, 'notes', r.createdAt));
+        admCache.feedback.forEach(f => add(f.device, 'feedback', f.createdAt));
+        Object.keys(admCache.altarNames).forEach(id => {
+            const a = admCache.altarNames[id];
+            if (a && typeof a === 'object') add(a.device, 'altars', a.createdAt);
+        });
+        if (!map.size) return null;
+
+        const list = Array.from(map.values()).sort((a, b) =>
+            (b.notes + b.feedback + b.altars) - (a.notes + a.feedback + a.altars) || b.last - a.last);
+
+        const sec = document.createElement('section');
+        sec.className = 'admGroup';
+        const hd = document.createElement('header');
+        hd.className = 'admGroupHead';
+        const hn = document.createElement('b');
+        hn.className = 'admGroupName';
+        hn.textContent = S.admin.violatorsTitle;
+        const hm = document.createElement('span');
+        hm.className = 'admGroupMeta';
+        hm.textContent = S.format(S.admin.violatorsMeta, {n: list.length});
+        hd.append(hn, hm);
+        const body = document.createElement('div');
+        body.className = 'admGroupBody';
+
+        list.forEach(v => {
+            const row = document.createElement('div');
+            row.className = 'admRow' + (v.notes + v.feedback + v.altars >= 5 ? ' alert' : '');
+            const info = document.createElement('div');
+            info.className = 'admBody';
+            const nm = document.createElement('b');
+            nm.className = 'admName';
+            nm.textContent = v.device;
+            const mt = document.createElement('div');
+            mt.className = 'admMeta';
+            mt.textContent = S.format(S.admin.violatorsRow, {
+                notes: v.notes, feedback: v.feedback, altars: v.altars,
+                date: v.last ? admDate(v.last) : S.admin.unknownDate
+            });
+            info.append(nm, mt);
+            const del = document.createElement('button');
+            del.type = 'button';
+            del.className = 'admDel';
+            del.textContent = S.admin.deviceDelete;
+            del.addEventListener('click', () => armDelete('dev:' + v.device, del, deleteDeviceRecords, S.admin.deviceDelete));
+            row.append(info, del);
+            body.append(row);
+        });
+        sec.append(hd, body);
+        return sec;
+    }
+
+    // одним нажатием снести всё, что написал выбранный device (записки, отзывы, алтари)
+    async function deleteDeviceRecords(key, btn) {
+        if (!admCache) return;
+        const device = String(key).replace(/^dev:/, '');
+        btn.disabled = true;
+        btn.textContent = S.admin.deleting;
+        const jobs = [];
+        admCache.rows.forEach(r => { if (r.device === device) jobs.push({kind: 'note', id: r.id}); });
+        admCache.feedback.forEach(f => { if (f.device === device) jobs.push({kind: 'fb', id: f.id}); });
+        Object.keys(admCache.altarNames).forEach(id => {
+            const a = admCache.altarNames[id];
+            if (id !== DEFAULT_ALTAR && a && typeof a === 'object' && a.device === device) {
+                jobs.push({kind: 'altar', id});
+            }
+        });
+        const base = {note: '/notes/', fb: '/feedback/', altar: '/altars/'};
+        try {
+            for (let i = 0; i < jobs.length; i += 6) {
+                const part = await Promise.all(jobs.slice(i, i + 6).map(async j => {
+                    try {
+                        const r = await fetch(DB + base[j.kind] + encodeURIComponent(j.id) + '.json', {method: 'DELETE'});
+                        return r.ok ? j : null;
+                    } catch (_) {
+                        return null;
+                    }
+                }));
+                part.forEach(j => {
+                    if (!j) return;
+                    if (j.kind === 'note') {
+                        removeCandle(j.id);
+                        admCache.rows = admCache.rows.filter(n => n.id !== j.id);
+                    } else if (j.kind === 'fb') {
+                        admCache.feedback = admCache.feedback.filter(f => f.id !== j.id);
+                    } else {
+                        delete admCache.altarNames[j.id];
+                        if (j.id === currentAltar) {
+                            setTimeout(() => {
+                                location.href = altarLink(DEFAULT_ALTAR);
+                            }, 700);
+                        }
+                    }
+                });
+            }
+            paintStats();
+            paintAdmin();
+            if (!altarsModal.hidden) renderAltars();
+            flash(S.admin.deviceDeleted);
+        } catch (_) {
+            flash(S.admin.flash.deleteFail);
+        } finally {
+            btn.disabled = false;
+            btn.textContent = S.admin.deviceDelete;
+        }
     }
 
     async function renderAdmin() {
@@ -2852,19 +3029,19 @@
         admRefresh.textContent = S.admin.refreshing;
         if (first) admList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
         try {
-            const r = await dbFetch(DB + '/notes.json', {cache: 'no-store'});
+            const r = await fetch(DB + '/notes.json', {cache: 'no-store'});
             if (!r.ok) throw new Error('http');
             const data = (await r.json()) || {};
             let altarNames = {};
             try {
-                const ar = await dbFetch(DB + '/altars.json', {cache: 'no-store'});
+                const ar = await fetch(DB + '/altars.json', {cache: 'no-store'});
                 if (ar.ok) altarNames = (await ar.json()) || {};
             } catch (_) {
                 altarNames = {};
             }
             let feedback = [];
             try {
-                const fr = await dbFetch(DB + '/feedback.json', {cache: 'no-store'});
+                const fr = await fetch(DB + '/feedback.json', {cache: 'no-store'});
                 const data2 = fr.ok ? ((await fr.json()) || {}) : {};
                 feedback = Object.keys(data2).map(id => {
                     const f = data2[id] || {};
@@ -2872,7 +3049,8 @@
                         id,
                         text: typeof f.text === 'string' ? f.text : '',
                         createdAt: Number(f.createdAt),
-                        altar: typeof f.altar === 'string' ? f.altar : ''
+                        altar: typeof f.altar === 'string' ? f.altar : '',
+                        device: typeof f.device === 'string' ? f.device : ''
                     };
                 }).filter(f => f.text)
                     .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
@@ -2890,6 +3068,7 @@
                 const text = typeof n.text === 'string' ? n.text : '';
                 return {
                     id, name, text, days, createdAt,
+                    device: typeof n.device === 'string' ? n.device : '',
                     blessed: n.blessed === true,
                     altar: altarOf(n),
                     spot: Number.isInteger(n.spot) ? n.spot : -1,
@@ -2952,7 +3131,7 @@
     async function resolveAltar() {
         if (currentAltar === DEFAULT_ALTAR) {
             try {
-                const r = await dbFetch(DB + '/altars/' + DEFAULT_ALTAR + '.json', {cache: 'no-store'});
+                const r = await fetch(DB + '/altars/' + DEFAULT_ALTAR + '.json', {cache: 'no-store'});
                 if (r.ok) {
                     const meta = await r.json();
                     if (meta && typeof meta.name === 'string' && meta.name.trim()) {
@@ -2964,7 +3143,7 @@
             return;
         }
         try {
-            const r = await dbFetch(DB + '/altars/' + encodeURIComponent(currentAltar) + '.json', {cache: 'no-store'});
+            const r = await fetch(DB + '/altars/' + encodeURIComponent(currentAltar) + '.json', {cache: 'no-store'});
             const meta = r.ok ? await r.json() : null;
             if (!meta || typeof meta.name !== 'string' || !meta.name.trim()) {
                 const u = new URL(location.href);
@@ -3001,8 +3180,8 @@
         altarsList.innerHTML = '<div id="admEmpty">' + S.admin.loading + '</div>';
         try {
             const [ar, nr] = await Promise.all([
-                dbFetch(DB + '/altars.json', {cache: 'no-store'}),
-                dbFetch(DB + '/notes.json', {cache: 'no-store'})
+                fetch(DB + '/altars.json', {cache: 'no-store'}),
+                fetch(DB + '/notes.json', {cache: 'no-store'})
             ]);
             const altars = ar.ok ? ((await ar.json()) || {}) : {};
             const notes = nr.ok ? ((await nr.json()) || {}) : {};
@@ -3130,7 +3309,10 @@
 
     function openAltars() {
         altarsModal.hidden = false;
+        altarOpenedAt = Date.now();
         altarNewName.value = '';
+        const hp = $('hpAltar');
+        if (hp) hp.value = '';
         renderAltars();
         if (A.audio) A.audio.tick(0.04);
     }
@@ -3151,6 +3333,11 @@
     altarCreate.addEventListener('submit', async e => {
         e.preventDefault();
         if (altarNewBtn.disabled) return;
+        const guardErr = guardCheck('altar', altarCreate, altarOpenedAt);
+        if (guardErr) {
+            flash(guardErr);
+            return;
+        }
         const name = altarNewName.value.trim().replace(/\s+/g, ' ').slice(0, 24);
         if (name.length < 2) {
             flash(S.altars.nameShort);
@@ -3165,12 +3352,13 @@
         altarNewBtn.textContent = S.altars.creating;
         try {
             const id = randomAltarId();
-            const r = await dbFetch(DB + '/altars/' + id + '.json', {
+            const r = await fetch(DB + '/altars/' + id + '.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
-                body: JSON.stringify({name, createdAt: {'.sv': 'timestamp'}})
+                body: JSON.stringify({name, device: clientId(), createdAt: {'.sv': 'timestamp'}})
             });
             if (!r.ok) throw new Error('http');
+            guardMark('altar');
             flash(S.altars.created);
             gotoAltar(id);
         } catch (_) {
@@ -3210,6 +3398,9 @@
 
     function openFeedback() {
         feedbackModal.hidden = false;
+        feedbackOpenedAt = Date.now();
+        const hp = $('hpFeedback');
+        if (hp) hp.value = '';
         if (A.audio) A.audio.tick(0.04);
     }
 
@@ -3233,6 +3424,11 @@
     feedbackCard.addEventListener('submit', async e => {
         e.preventDefault();
         if (feedbackSend.disabled) return;
+        const guardErr = guardCheck('feedback', feedbackCard, feedbackOpenedAt);
+        if (guardErr) {
+            flash(guardErr);
+            return;
+        }
         const text = feedbackText.value.trim().replace(/\s+/g, ' ');
         if (text.length < 3) {
             flash(S.feedback.empty);
@@ -3243,19 +3439,26 @@
             flash(S.feedback.banned);
             return;
         }
+        if (looksLikeSpam(text)) {
+            guardLog('spam');
+            flash(S.feedback.banned);
+            return;
+        }
         feedbackSend.disabled = true;
         feedbackSend.textContent = S.feedback.sending;
         try {
-            const r = await dbFetch(DB + '/feedback.json', {
+            const r = await fetch(DB + '/feedback.json', {
                 method: 'POST',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
                     text: text.slice(0, 600),
                     altar: currentAltar,
+                    device: clientId(),
                     createdAt: {'.sv': 'timestamp'}
                 })
             });
             if (!r.ok) throw new Error('http');
+            guardMark('feedback');
             feedbackText.value = '';
             closeFeedback();
             flash(S.feedback.sent);
@@ -3361,7 +3564,7 @@
         try {
             // пишем лайк отдельным ключом устройства, чтобы правила базы могли
             // разрешить только добавление своего и не давали перезаписывать чужие
-            const r = await dbFetch(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(clientId()) + '.json', {
+            const r = await fetch(DB + '/notes/' + encodeURIComponent(id) + '/likes/' + encodeURIComponent(clientId()) + '.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: '1'
@@ -3515,6 +3718,11 @@
     // ---------- отправка ----------
     form.addEventListener('submit', async e => {
         e.preventDefault();
+        const guardErr = guardCheck('note', form, formOpenedAt);
+        if (guardErr) {
+            flash(guardErr);
+            return;
+        }
         const text = noteInput.value.trim();
         if (!text) {
             flash(S.form.flash.needText);
@@ -3528,6 +3736,12 @@
             return;
         }
         if (unclean(name, text)) {
+            flash(S.form.flash.banned);
+            if (A.audio) A.audio.rattle(0.08);
+            return;
+        }
+        if (looksLikeSpam(text) || duplicateNote(text)) {
+            guardLog('spam');
             flash(S.form.flash.banned);
             if (A.audio) A.audio.rattle(0.08);
             return;
@@ -3551,13 +3765,14 @@
             .replace(/-/g, '').slice(0, 12);
 
         try {
-            const r = await dbFetch(DB + '/notes/' + id + '.json', {
+            const r = await fetch(DB + '/notes/' + id + '.json', {
                 method: 'PUT',
                 headers: {'Content-Type': 'application/json'},
                 body: JSON.stringify({
                     altar: currentAltar,
                     name, text, days: selectedDays,
                     spot: spot == null ? -1 : spot,
+                    device: clientId(),
                     createdAt: {'.sv': 'timestamp'}
                 })
             });
@@ -3565,6 +3780,8 @@
                 flash(S.form.flash.rejected);
                 return;
             }
+            guardMark('note');
+            rememberNote(text);
 
             setSpirits(left);
             noteInput.value = '';
@@ -3836,6 +4053,9 @@
     // ---------- форма / звук / игра ----------
     function openForm() {
         formModal.hidden = false;
+        formOpenedAt = Date.now();
+        const hp = $('hpNote');
+        if (hp) hp.value = '';
         if (selectedSpot == null || usedSpots().has(selectedSpot)) {
             const i = autoSpot();
             if (i >= 0) selectedSpot = i;

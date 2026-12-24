@@ -1318,6 +1318,21 @@ body::after {
     color: #fff;
 }
 
+/* подозрительные устройства внизу панели хозяина */
+.admRow.alert .admName {
+    color: #ff9b7a;
+}
+
+/* ловушка для ботов: поле есть в форме, но человек его не видит */
+.hp {
+    position: absolute;
+    left: -9999px;
+    width: 1px;
+    height: 1px;
+    opacity: 0;
+    pointer-events: none;
+}
+
 #admEmpty {
     padding: 26px 4px;
     color: #8f7354;

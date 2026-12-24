@@ -9,7 +9,7 @@
     <meta name="theme-color" content="#08090d"/>
     <title data-str="pageTitle">Алтарь</title>
     <link rel="icon" type="image/svg+xml" href="favicon.svg?v=2"/>
-    <link rel="stylesheet" href="css/style.css?v=138"/>
+    <link rel="stylesheet" href="css/style.css?v=139"/>
 </head>
 <body>
 <div id="scene"></div>
@@ -51,6 +51,7 @@
 
         <input id="name" maxlength="20" placeholder="имя" data-str-placeholder="form.name"/>
         <textarea id="note" maxlength="280" rows="5" placeholder="одна мысль, оставленная огню" data-str-placeholder="form.note"></textarea>
+        <input id="hpNote" class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/>
 
         <div id="zones">
             <button type="button" data-zone="2">
@@ -124,6 +125,7 @@
         <div id="altarsList"></div>
         <form id="altarCreate" autocomplete="off">
             <input id="altarNewName" maxlength="24" placeholder="имя алтаря" data-str-placeholder="altars.placeholder"/>
+            <input id="hpAltar" class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/>
             <button id="altarNewBtn" type="submit" data-str="altars.create">создать</button>
         </form>
     </div>
@@ -157,6 +159,7 @@
             <button id="feedbackClose" type="button" aria-label="Закрыть" data-str-aria="common.close">×</button>
         </div>
         <textarea id="feedbackText" maxlength="600" rows="4" placeholder="что не так или чего не хватает" data-str-placeholder="feedback.placeholder"></textarea>
+        <input id="hpFeedback" class="hp" type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true"/>
         <button id="feedbackSend" type="submit" data-str="feedback.send">отправить</button>
     </form>
 </div>
@@ -196,11 +199,10 @@
 </div>
 
 <script src="vendor/three.min.js?v=102"></script>
-<script src="js/strings.js?v=114"></script>
+<script src="js/strings.js?v=115"></script>
     <script src="js/gen.js?v=135"></script>
 <script src="js/audio.js?v=122"></script>
     <script src="js/game.js?v=132"></script>
-    <script src="js/firebase-config.js?v=2"></script>
-<script src="js/app.js?v=151"></script>
+<script src="js/app.js?v=152"></script>
 </body>
 </html>

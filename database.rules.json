@@ -6,7 +6,13 @@
       ".read": true,
       "$id": {
         ".write": "!data.exists() || !newData.exists()",
-        ".validate": "data.exists() || (newData.hasChildren(['name', 'createdAt']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000)"
+        ".validate": "data.exists() || (newData.hasChildren(['name', 'createdAt']) && newData.child('name').isString() && newData.child('name').val().length >= 2 && newData.child('name').val().length <= 24 && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000)",
+        "device": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     },
     "notes": {
@@ -24,6 +30,12 @@
         "blessed": {
           ".write": "!newData.exists() || newData.isBoolean()",
           ".validate": "!newData.exists() || newData.isBoolean()"
+        },
+        "device": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16}$/)"
+        },
+        "$other": {
+          ".validate": false
         }
       }
     },
@@ -31,7 +43,13 @@
       ".read": true,
       "$id": {
         ".write": "!data.exists() || !newData.exists()",
-        ".validate": "data.exists() || (newData.hasChildren(['text', 'altar', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000)"
+        ".validate": "data.exists() || (newData.hasChildren(['text', 'altar', 'createdAt']) && newData.child('text').isString() && newData.child('text').val().length >= 3 && newData.child('text').val().length <= 600 && newData.child('altar').isString() && (newData.child('altar').val() === 'main' || newData.child('altar').val().matches(/^[a-z0-9]{6,20}$/)) && newData.child('createdAt').isNumber() && newData.child('createdAt').val() <= now + 60000 && newData.child('createdAt').val() >= now - 60000)",
+        "device": {
+          ".validate": "newData.isString() && newData.val().matches(/^[a-z0-9]{16}$/)"
+        },
+        "$other": {
+          ".validate": false
+        }
       }
     }
   }

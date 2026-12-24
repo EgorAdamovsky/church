@@ -26,23 +26,6 @@ jobs:
           git ls-files -z | xargs -0 -I{} cp --parents {} _site/
           touch _site/.nojekyll
 
-      - name: Write Firebase config from secrets
-        env:
-          FIREBASE_API_KEY: ${{ secrets.FIREBASE_API_KEY }}
-          FIREBASE_APP_ID: ${{ secrets.FIREBASE_APP_ID }}
-          APP_CHECK_SITE_KEY: ${{ secrets.APP_CHECK_SITE_KEY }}
-        run: |
-          cat > _site/js/firebase-config.js <<EOF
-          window.ALTAR_FIREBASE = {
-              apiKey: '${FIREBASE_API_KEY}',
-              authDomain: 'church-7e680.firebaseapp.com',
-              databaseURL: 'https://church-7e680-default-rtdb.europe-west1.firebasedatabase.app',
-              projectId: 'church-7e680',
-              appId: '${FIREBASE_APP_ID}',
-              appCheckSiteKey: '${APP_CHECK_SITE_KEY}'
-          };
-          EOF
-
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
